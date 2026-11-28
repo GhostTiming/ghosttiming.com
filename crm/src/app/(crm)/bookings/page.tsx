@@ -71,9 +71,9 @@ const STAGE_STYLES: Record<string, string> = {
   closed_lost: "bg-rose-100 text-rose-900",
 };
 
-function StagePill({ stageKey, name, className = "" }: { stageKey: string; name: string; className?: string }) {
+function StagePill({ stageKey, name }: { stageKey: string; name: string }) {
   return (
-    <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${STAGE_STYLES[stageKey] ?? "bg-slate-100 text-slate-700"} ${className}`}>
+    <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${STAGE_STYLES[stageKey] ?? "bg-slate-100 text-slate-700"}`}>
       {name}
     </span>
   );
@@ -516,7 +516,7 @@ export default async function BookingsPage({
                             )}
                           </div>
                           <div className="min-w-0 flex-1">
-                            <ListRowLink href={`/bookings/${booking.id}`} className="font-semibold text-slate-950 hover:text-cyan-700">
+                            <ListRowLink href={`/bookings/${booking.id}`} className="flex min-w-0 font-semibold text-slate-950 hover:text-cyan-700">
                               <EventLogo url={booking.logo_url} name={booking.event_name} size="list" />
                               <span className="min-w-0">
                                 <span className="block truncate">{booking.event_name}</span>
@@ -555,7 +555,9 @@ export default async function BookingsPage({
                           <ListRowActions className="hidden shrink-0 sm:block">
                             <BookingCalendarSyncControl bookingId={booking.id} syncStatus={booking.calendar_sync_status} />
                           </ListRowActions>
-                          <StagePill stageKey={booking.stage_key} name={booking.stage_name} className="hidden sm:inline-flex" />
+                          <span className="hidden shrink-0 sm:block">
+                            <StagePill stageKey={booking.stage_key} name={booking.stage_name} />
+                          </span>
                           {showFinancials ? (
                             <div className="hidden w-32 shrink-0 text-right sm:block">
                               <p className="font-semibold tabular-nums text-slate-950">{money(bookingAmount(booking))}</p>
