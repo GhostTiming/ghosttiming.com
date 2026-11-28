@@ -575,9 +575,9 @@ export async function updateBookingFinancialsAction(formData: FormData) {
   } finally {
     client.release();
   }
+  // Refresh in place (no redirect) so the booking page keeps its scroll position.
   revalidatePath(`/bookings/${bookingId}`);
   revalidatePath("/bookings");
-  redirect(`/bookings/${bookingId}`);
 }
 
 const optionalUuid = z.string().uuid().optional();
@@ -671,9 +671,9 @@ export async function updateBookingEventAction(formData: FormData) {
   } finally {
     client.release();
   }
+  // Refresh in place (no redirect) so the booking page keeps its scroll position.
   revalidatePath(`/bookings/${input.bookingId}`);
   revalidatePath("/bookings");
-  redirect(`/bookings/${input.bookingId}`);
 }
 
 export async function updateBookingRelationshipsAction(formData: FormData) {
@@ -743,9 +743,9 @@ export async function updateBookingRelationshipsAction(formData: FormData) {
   } finally {
     client.release();
   }
+  // Refresh in place (no redirect) so the booking page keeps its scroll position.
   revalidatePath(`/bookings/${input.bookingId}`);
   revalidatePath("/bookings");
-  redirect(`/bookings/${input.bookingId}`);
 }
 
 export async function createManualBookingAction(formData: FormData) {

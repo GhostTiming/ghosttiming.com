@@ -1,15 +1,13 @@
-import type { ReactNode } from "react";
 import {
   ArrowLeft,
   Banknote,
   Building2,
   CalendarClock,
   CalendarDays,
-  Flag,
-  ListChecks,
+  Circle,
+  CircleCheck,
   MapPin,
-  Route,
-  Users,
+  Plus,
 } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -35,6 +33,8 @@ import {
 import { ActivityAndTasksFeed } from "@/components/activity-and-tasks-feed";
 import { CatalogMatchControls } from "@/components/catalog-match-controls";
 import { CollapsibleCard } from "@/components/collapsible-card";
+import { InlineEdit } from "@/components/booking/inline-edit";
+import { SetupStep } from "@/components/booking/setup-step";
 import { ExternalHref, MailtoLink } from "@/components/crm-links";
 import { UncoupleCatalogButton } from "@/components/uncouple-catalog-button";
 import { RenewBookingDialog } from "@/components/renew-booking-dialog";
@@ -61,6 +61,7 @@ import { loadContactOrgScope } from "@/lib/crm/contact-queries";
 import { personInContactScopeSql } from "@/lib/crm/contacts";
 import { personTaggedToClientOrgSql } from "@/lib/crm/crew";
 import { buildActivityTaskFeed } from "@/lib/crm/activity-feed";
+import { bookingReadiness } from "@/lib/crm/booking-readiness";
 import {
   loadCatalogListingCandidates,
   asCatalogQuery,
@@ -170,12 +171,12 @@ export default async function BookingDetailPage({
   searchParams,
 }: {
   params: Promise<{ bookingId: string }>;
-  searchParams: Promise<{ edit?: string; listingQ?: string }>;
+  searchParams: Promise<{ listingQ?: string }>;
 }) {
   const access = await requireOperationsAccess();
   const contactScope = await loadContactOrgScope(access);
   const bookingId = parseRouteUuid((await params).bookingId);
-  const { edit, listingQ } = await searchParams;
+  const { listingQ } = await searchParams;
   const detail = await getPool().query<BookingDetail>(
     `
       SELECT
@@ -616,51 +617,74 @@ export default async function BookingDetailPage({
   const firstStart = raceRows
     .map((race) => race.start_time)
     .filter((value): value is string => Boolean(value))
-    .sort()[0];
+    .sort()[0] ?? null;
   const paidAmount = Number(booking.amount_paid ?? 0);
-  const sectionLinks = [
-    { href: "#event", label: "Event" },
-    { href: "#races", label: `Races${raceRows.length ? ` (${raceRows.length})` : ""}` },
-    { href: "#crew", label: `Crew${crew.rows.length ? ` (${crew.rows.length})` : ""}` },
-    { href: "#timing-setup", label: "Timing setup" },
-    { href: "#client", label: canViewFinancials ? "Client & money" : "Client" },
-    { href: "#activity", label: "Activity" },
-  ];
+  const calendarRow = calendarLink.rows[0] ?? null;
+  const readiness = bookingReadiness({
+    raceDateLocal: booking.race_date_local,
+    location: booking.location,
+    timerLocation: booking.timer_location,
+    races: raceRows.map((race) => ({
+      startTime: race.start_time,
+      scoringSummary: race.scoringSummary,
+    })),
+    crewCount: crew.rows.length,
+    hardwareEventName: booking.hardware_event_name,
+    coursePointCount: coursePoints.rows.length,
+    prepItems: prepItems.rows,
+    calendarStatus: calendarRow?.sync_status ?? null,
+  });
+  const readyCount = readiness.filter((item) => item.done).length;
+  const isDone = (...keys: string[]) =>
+    keys.every((key) => readiness.find((item) => item.key === key)?.done ?? true);
+  const timerLocationLabel =
+    booking.timer_location === "remote"
+      ? "Remote"
+      : booking.timer_location === "on_site"
+        ? "On-site"
+        : null;
+  const notesFilled = Boolean(
+    booking.scoring_expectations || booking.post_event_expectations || booking.operations_notes,
+  );
+  const place = [booking.city, booking.state].filter(Boolean).join(", ");
+  const inputClass = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
+  const labelClass = "block text-sm font-medium text-slate-700";
 
   return (
-    <div className="space-y-5">
-      <Link href="/bookings" className="inline-flex items-center gap-2 text-sm font-medium text-slate-600">
-        <ArrowLeft className="size-4" /> Back to bookings
+    <div className="mx-auto max-w-7xl space-y-5">
+      <Link href="/bookings" className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-950">
+        <ArrowLeft className="size-4" /> Bookings
       </Link>
-      <header className="rounded-2xl bg-slate-950 p-6 text-white">
-        <p className="text-sm font-semibold uppercase tracking-wider text-cyan-300">Booking</p>
-        <h1 className="mt-1 flex items-center gap-3 text-3xl font-bold">
-          <EventLogo
-            url={booking.logo_url}
-            name={booking.event_name}
-            size="header"
-            tone="dark"
-          />
-          <Link href={`/events/${booking.event_id}`} className="hover:text-cyan-300">
-            {booking.event_name}
-          </Link>
-        </h1>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-5 text-sm text-slate-300">
-            <span className="inline-flex items-center gap-2">
-              <CalendarDays className="size-4" />
-              {booking.race_date ? formatDate(booking.race_date, true) : "Date TBD"}
-            </span>
-            <span className="inline-flex items-center gap-2">
-              <MapPin className="size-4" /> {booking.location || "Location TBD"}
-            </span>
+
+      <header className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-4 p-5 sm:p-6">
+          <div className="flex min-w-0 items-center gap-4">
+            <EventLogo url={booking.logo_url} name={booking.event_name} size="header" />
+            <div className="min-w-0">
+              <h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
+                <Link href={`/events/${booking.event_id}`} className="hover:text-cyan-700">
+                  {booking.event_name}
+                </Link>
+              </h1>
+              <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
+                <span className="inline-flex items-center gap-1.5">
+                  <CalendarDays className="size-4 text-slate-400" />
+                  {booking.race_date ? formatLongDate(booking.race_date, booking.timezone) : "Date TBD"}
+                  {firstStart ? ` · ${formatRaceClock(firstStart)}` : ""}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin className="size-4 text-slate-400" />
+                  {booking.timer_location === "remote" ? "Remote timing" : place || "Location TBD"}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Building2 className="size-4 text-slate-400" />
+                  {booking.direct_client}
+                </span>
+              </p>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <ResyncGmailButton
-              emails={bookingEmails}
-              bookingId={booking.id}
-              tone="dark"
-            />
+            <ResyncGmailButton emails={bookingEmails} bookingId={booking.id} />
             <RenewBookingDialog
               bookingId={booking.id}
               eventName={booking.event_name}
@@ -677,148 +701,141 @@ export default async function BookingDetailPage({
             />
           </div>
         </div>
-        <BookingCalendarCard
-          bookingId={booking.id}
-          link={calendarLink.rows[0] ?? null}
-          canCreate={Boolean(calendarUrl)}
-          templateUrl={calendarUrl}
-          dateMismatch={catalogOverview?.dateMismatch}
-        />
+        <div id="stage" className="scroll-mt-24 border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:px-6">
+          <BookingStagePath
+            bookingId={booking.id}
+            currentStageKey={booking.stage_key}
+            stages={stages.rows}
+            prepItems={prepItems.rows}
+          />
+        </div>
       </header>
 
-      <BookingStagePath
-        bookingId={booking.id}
-        currentStageKey={booking.stage_key}
-        stages={stages.rows}
-        prepItems={prepItems.rows}
-      />
-
       {booking.stage_key === "closed_lost" ? (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
-            Close lost
-          </h2>
-          <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+        <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5">
+          <h2 className="font-bold text-amber-950">Closed lost</h2>
+          <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
             <div>
-              <dt className="text-slate-500">Reason</dt>
-              <dd>
+              <dt className="text-amber-800">Reason</dt>
+              <dd className="font-medium text-amber-950">
                 {booking.closed_lost_reason && isClosedLostReason(booking.closed_lost_reason)
                   ? closedLostReasonLabels[booking.closed_lost_reason]
                   : booking.closed_lost_reason ?? "Not recorded"}
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">Circle back</dt>
-              <dd>{formatCalendarDate(booking.circle_back_on) ?? "None"}</dd>
+              <dt className="text-amber-800">Circle back</dt>
+              <dd className="font-medium text-amber-950">{formatCalendarDate(booking.circle_back_on) ?? "None"}</dd>
             </div>
-            <div className="sm:col-span-2">
-              <dt className="text-slate-500">Notes</dt>
-              <dd className="whitespace-pre-wrap">
-                {booking.closed_lost_note || "None"}
-              </dd>
+            <div>
+              <dt className="text-amber-800">Notes</dt>
+              <dd className="whitespace-pre-wrap text-amber-950">{booking.closed_lost_note || "None"}</dd>
             </div>
           </dl>
         </section>
       ) : null}
 
-      <section
-        aria-label="Booking at a glance"
-        className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 shadow-sm sm:grid-cols-3 xl:grid-cols-6"
-      >
-        <GlanceStat label="Client" href="#client">
-          {booking.direct_client}
-        </GlanceStat>
-        <GlanceStat label="Contact" href="#client">
-          {booking.primary_contact ?? <span className="text-slate-400">Not set</span>}
-        </GlanceStat>
-        <GlanceStat label="Races" href="#races">
-          {raceRows.length
-            ? `${raceRows.length} · first ${formatRaceClock(firstStart ?? null) ?? "TBD"}`
-            : <span className="text-amber-700">None added</span>}
-        </GlanceStat>
-        <GlanceStat label="Arrive" href="#races">
-          {effectiveArrival ? formatClockOnly(effectiveArrival, booking.timezone) : "—"}
-          {booking.timer_location === "remote" ? " · Remote" : ""}
-        </GlanceStat>
-        <GlanceStat label="Crew" href="#crew">
-          {crew.rows.length
-            ? crew.rows.map((member) => member.crew_name.split(" ")[0]).join(", ")
-            : <span className="text-amber-700">None assigned</span>}
-        </GlanceStat>
-        {canViewFinancials ? (
-          <GlanceStat label="Money" href="#client">
-            {paidAmount > 0
-              ? `${formatMoney(booking.amount_paid)} paid`
-              : `${formatMoney(booking.expected_revenue)} expected`}
-          </GlanceStat>
-        ) : (
-          <GlanceStat label="Assignee" href="#client">
-            {booking.assignee ?? "Unassigned"}
-          </GlanceStat>
-        )}
-      </section>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[auto_1fr] lg:items-start">
+        {/* Checklist: first on phones, top of the right column on desktop. */}
+        <section
+          aria-labelledby="readiness-title"
+          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-start-2 lg:row-start-1"
+        >
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 id="readiness-title" className="text-base font-bold text-slate-950">Ready for race day</h2>
+            <span className={`text-sm font-semibold ${readyCount === readiness.length ? "text-emerald-700" : "text-slate-500"}`}>
+              {readyCount} of {readiness.length}
+            </span>
+          </div>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
+            <div
+              className={`h-full rounded-full ${readyCount === readiness.length ? "bg-emerald-500" : "bg-cyan-600"}`}
+              style={{ width: `${Math.round((readyCount / readiness.length) * 100)}%` }}
+            />
+          </div>
+          <ul className="mt-4 grid gap-1 sm:grid-cols-2 lg:grid-cols-1">
+            {readiness.map((item) => (
+              <li key={item.key} className={item.done ? "hidden lg:block" : undefined}>
+                <a
+                  href={item.href}
+                  className="flex items-start gap-2.5 rounded-lg px-2 py-1.5 text-sm hover:bg-slate-50"
+                >
+                  {item.done ? (
+                    <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+                  ) : (
+                    <Circle aria-hidden className="mt-0.5 size-4 shrink-0 text-slate-300" />
+                  )}
+                  <span className="min-w-0">
+                    <span className={item.done ? "text-slate-500" : "font-medium text-slate-900"}>
+                      {item.label}
+                    </span>
+                    {!item.done && item.hint ? (
+                      <span className="block text-xs text-amber-700">{item.hint}</span>
+                    ) : null}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
 
-      <nav
-        aria-label="Booking sections"
-        className="-mx-4 flex gap-1 overflow-x-auto border-y border-slate-200 bg-slate-100/95 px-4 py-2 backdrop-blur md:sticky md:top-[61px] md:z-30 md:mx-0 md:rounded-xl md:border md:px-2"
-      >
-        {sectionLinks.map((link) => (
-          <a
-            key={link.href}
-            href={link.href}
-            className="shrink-0 rounded-lg px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-white hover:text-slate-950"
-          >
-            {link.label}
-          </a>
-        ))}
-      </nav>
-
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] lg:items-start">
-        <div className="min-w-0 space-y-5">
-          <CollapsibleCard
+        <div className="min-w-0 space-y-4 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+          <SetupStep
             id="event"
-            storageKey="booking:event"
-            title="Event details"
-            icon={<CalendarDays className="size-5 text-cyan-700" />}
-            meta={booking.timezone && booking.timezone !== "America/New_York" ? `· ${booking.timezone}` : undefined}
+            step={1}
+            title="Event"
+            done={isDone("event")}
+            summary={[
+              booking.race_date ? formatLongDate(booking.race_date, booking.timezone) : "No date",
+              booking.race_date_local && !booking.race_date_local.endsWith("T00:00")
+                ? formatRaceClock(booking.race_date_local)
+                : "no start time",
+              booking.location || "no address",
+            ].join(" · ")}
           >
-            <div className="flex justify-end">
-              {edit === "event" ? (
-                <Link href={`/bookings/${booking.id}#event`} className="text-sm font-semibold text-slate-600">Cancel</Link>
-              ) : (
-                <Link href={`/bookings/${booking.id}?edit=event#event`} className="text-sm font-semibold text-cyan-700">Edit event details</Link>
+            <InlineEdit
+              label="Edit event"
+              version={JSON.stringify([
+                booking.event_name, booking.race_date_local, booking.timezone,
+                booking.registration_url_override, booking.street_override, booking.street2_override,
+                booking.city_override, booking.state_override, booking.zipcode_override,
+              ])}
+              view={(
+                <dl className="grid gap-4 text-sm sm:grid-cols-2">
+                  <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Date and start</dt><dd className="mt-0.5 font-medium text-slate-950">{formatDate(booking.race_date, true)}</dd></div>
+                  <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Registration</dt><dd className="mt-0.5">{booking.registration_url ? <ExternalHref className="font-medium text-cyan-700 hover:underline" href={booking.registration_url}>Open registration page</ExternalHref> : <span className="text-slate-400">Not set</span>}</dd></div>
+                  <div className="sm:col-span-2"><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Address</dt><dd className="mt-0.5 font-medium text-slate-950">{booking.location || <span className="text-slate-400">Not set</span>}</dd></div>
+                  {booking.timezone && booking.timezone !== "America/New_York" ? (
+                    <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Timezone</dt><dd className="mt-0.5 font-medium text-slate-950">{booking.timezone}</dd></div>
+                  ) : null}
+                </dl>
               )}
-            </div>
-            {edit === "event" ? (
-              <form action={updateBookingEventAction} className="mt-2 grid gap-3 sm:grid-cols-2">
+            >
+              <form action={updateBookingEventAction} className="grid gap-3 sm:grid-cols-2">
                 <input type="hidden" name="bookingId" value={booking.id} />
                 <input type="hidden" name="occurrenceId" value={booking.occurrence_id} />
-                <label className="text-sm sm:col-span-2">Event name<input required name="eventName" defaultValue={booking.event_name} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
-                <label className="text-sm">Date and time<input type="datetime-local" name="raceDate" defaultValue={booking.race_date_local ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
-                <label className="text-sm">Timezone<input required name="timezone" defaultValue={booking.timezone ?? "America/New_York"} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
-                <label className="text-sm sm:col-span-2">Registration URL<input type="url" name="registrationUrl" defaultValue={booking.registration_url_override ?? ""} placeholder={booking.registration_url ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
-                <label className="text-sm sm:col-span-2">Street<input name="street" defaultValue={booking.street_override ?? ""} placeholder={booking.street ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
-                <label className="text-sm">Street 2<input name="street2" defaultValue={booking.street2_override ?? ""} placeholder={booking.street2 ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
-                <label className="text-sm">City<input name="city" defaultValue={booking.city_override ?? ""} placeholder={booking.city ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
-                <label className="text-sm">State<input name="state" defaultValue={booking.state_override ?? ""} placeholder={booking.state ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
-                <label className="text-sm">ZIP code<input name="zipcode" defaultValue={booking.zipcode_override ?? ""} placeholder={booking.zipcode ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
-                <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 font-semibold text-white sm:col-span-2">Save event details</PendingSubmitButton>
+                <label className={`${labelClass} sm:col-span-2`}>Event name<input required name="eventName" defaultValue={booking.event_name} className={inputClass} /></label>
+                <label className={labelClass}>Date and start time<input type="datetime-local" name="raceDate" defaultValue={booking.race_date_local ?? ""} className={inputClass} /></label>
+                <label className={labelClass}>Timezone<input required name="timezone" defaultValue={booking.timezone ?? "America/New_York"} className={inputClass} /></label>
+                <label className={`${labelClass} sm:col-span-2`}>Registration link<input type="url" name="registrationUrl" defaultValue={booking.registration_url_override ?? ""} placeholder={booking.registration_url ?? "https://"} className={inputClass} /></label>
+                <label className={`${labelClass} sm:col-span-2`}>Street<input name="street" defaultValue={booking.street_override ?? ""} placeholder={booking.street ?? ""} className={inputClass} /></label>
+                <label className={labelClass}>Street 2<input name="street2" defaultValue={booking.street2_override ?? ""} placeholder={booking.street2 ?? ""} className={inputClass} /></label>
+                <label className={labelClass}>City<input name="city" defaultValue={booking.city_override ?? ""} placeholder={booking.city ?? ""} className={inputClass} /></label>
+                <label className={labelClass}>State<input name="state" defaultValue={booking.state_override ?? ""} placeholder={booking.state ?? ""} className={inputClass} /></label>
+                <label className={labelClass}>ZIP code<input name="zipcode" defaultValue={booking.zipcode_override ?? ""} placeholder={booking.zipcode ?? ""} className={inputClass} /></label>
+                <p className="text-xs text-slate-500 sm:col-span-2">Grey text is what the online listing says. Type over it only to override.</p>
+                <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 sm:col-span-2 sm:justify-self-start">Save event</PendingSubmitButton>
               </form>
-            ) : (
-              <dl className="mt-2 grid gap-4 sm:grid-cols-2">
-                <div><dt className="text-xs uppercase text-slate-500">Date and time</dt><dd className="font-medium">{formatDate(booking.race_date, true)}</dd></div>
-                <div><dt className="text-xs uppercase text-slate-500">Registration</dt><dd>{booking.registration_url ? <ExternalHref className="text-cyan-700 underline" href={booking.registration_url}>Open registration page</ExternalHref> : "Not set"}</dd></div>
-                <div className="sm:col-span-2"><dt className="text-xs uppercase text-slate-500">Address</dt><dd className="font-medium">{booking.location || "Not set"}</dd></div>
-              </dl>
-            )}
-            {catalogOverview?.listing ? (
-              <div id="catalog-match" className="mt-5">
+            </InlineEdit>
+
+            <div id="catalog-match" className="mt-5 border-t border-slate-100 pt-4">
+              {catalogOverview?.listing ? (
                 <CollapsibleCard
                   nested
                   storageKey="booking:listing"
                   defaultOpen={false}
                   title="Online listing"
-                  meta={catalogOverview.dateMismatch ? "· date differs" : "· description, tags, distances"}
+                  meta={catalogOverview.dateMismatch ? "· date differs from this booking" : "· linked"}
                 >
                   <CatalogEventOverview
                     listing={{
@@ -835,240 +852,234 @@ export default async function BookingDetailPage({
                     offerings={catalogOverview.offerings}
                     dateMismatch={catalogOverview.dateMismatch}
                     variant="nested"
-                    resync={{
-                      bookingId: booking.id,
-                      occurrenceId: booking.occurrence_id,
-                    }}
+                    resync={{ bookingId: booking.id, occurrenceId: booking.occurrence_id }}
                     uncouple={{ bookingId: booking.id }}
                   />
                 </CollapsibleCard>
-              </div>
-            ) : booking.source_type === "runsignup" && booking.external_source_id ? (
-              <div id="catalog-match" className="mt-5 border-t border-slate-200 pt-5">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Online listing · RunSignup
-                </h3>
-                <div className="mt-2 flex flex-wrap items-center gap-3">
+              ) : booking.source_type === "runsignup" && booking.external_source_id ? (
+                <div className="flex flex-wrap items-center gap-3 text-sm">
+                  <span className="font-medium text-slate-700">Linked to RunSignup</span>
                   <form action={resyncBookingCatalogRacesAction}>
                     <input type="hidden" name="bookingId" value={booking.id} />
                     <input type="hidden" name="occurrenceId" value={booking.occurrence_id} />
-                    <PendingSubmitButton
-                      pendingLabel="Re-syncing…"
-                      className="text-sm font-semibold text-cyan-700 hover:text-cyan-900 disabled:opacity-60"
-                    >
-                      Refresh name, date, location and distances
+                    <PendingSubmitButton pendingLabel="Refreshing…" className="font-semibold text-cyan-700 hover:text-cyan-900 disabled:opacity-60">
+                      Refresh date, location and distances
                     </PendingSubmitButton>
                   </form>
                   <UncoupleCatalogButton bookingId={booking.id} />
                 </div>
-              </div>
-            ) : booking.catalog_match_dismissed_at ? (
-              <div
-                id="catalog-match"
-                className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4"
-              >
-                <p className="text-sm text-amber-950">
-                  Marked as not in the online catalog.
-                </p>
-                <form action={restoreBookingCatalogMatchAction}>
-                  <input type="hidden" name="bookingId" value={booking.id} />
-                  <PendingSubmitButton
-                    pendingLabel="Opening matcher…"
-                    className="rounded-lg bg-cyan-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-cyan-800 disabled:opacity-60"
-                  >
-                    Match online listing
-                  </PendingSubmitButton>
-                </form>
-              </div>
-            ) : (
-              <div id="catalog-match" className="mt-5 border-t border-slate-200 pt-5">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Match online listing
-                </h3>
-                <p className="mt-1 mb-3 text-sm text-slate-600">
-                  Search by name, location or registration link. Matching fills in event details and distances.
-                </p>
-                <CatalogMatchControls
-                  bookingId={booking.id}
-                  suggestions={catalogSuggestions}
-                  searchResults={catalogSearchResults}
-                  searchQuery={listingQuery}
-                />
-              </div>
-            )}
-            {booking.source_prospect_id && access.canAccessProspecting ? (
-              <Link href={`/prospecting/${booking.source_prospect_id}`} className="mt-4 inline-block text-sm font-semibold text-cyan-700">
-                View original prospect history
-              </Link>
-            ) : null}
-          </CollapsibleCard>
-
-          <CollapsibleCard
-            id="races"
-            storageKey="booking:races"
-            title="Race day"
-            icon={<Flag className="size-5 text-cyan-700" />}
-            meta={raceRows.length
-              ? `· ${raceRows.length} ${raceRows.length === 1 ? "race" : "races"}`
-              : "· no races yet"}
-          >
-            <div className="space-y-5">
-              <form action={updateOccurrenceOperationsAction} className="space-y-3 rounded-xl bg-slate-50 p-4">
-                <input type="hidden" name="bookingId" value={booking.id} />
-                <input type="hidden" name="occurrenceId" value={booking.occurrence_id} />
-                <ScheduleOverrideEditor
-                  arrivalDisplay={formatDate(effectiveArrival, true)}
-                  departureDisplay={formatDate(effectiveDeparture, true)}
-                  arrivalOverridden={Boolean(booking.arrival_override_at)}
-                  departureOverridden={Boolean(booking.departure_override_at)}
-                  arrivalOverrideLocal={booking.arrival_override_local}
-                  departureOverrideLocal={booking.departure_override_local}
-                  extra={(
-                    <label className="text-sm">
-                      <span className="text-xs uppercase text-slate-500">Timer location</span>
-                      <select
-                        name="timerLocation"
-                        defaultValue={booking.timer_location ?? ""}
-                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
-                      >
-                        <option value="">Not set</option>
-                        <option value="on_site">On-site</option>
-                        <option value="remote">Remote</option>
-                      </select>
-                    </label>
-                  )}
-                />
-                <PendingSubmitButton className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white">
-                  Save schedule
-                </PendingSubmitButton>
-              </form>
-
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h3 className="text-sm font-bold text-slate-950">Races</h3>
-                  <AgeGroupFileTools
+              ) : booking.catalog_match_dismissed_at ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+                  <span className="text-slate-600">Not in the online catalog.</span>
+                  <form action={restoreBookingCatalogMatchAction}>
+                    <input type="hidden" name="bookingId" value={booking.id} />
+                    <PendingSubmitButton pendingLabel="Opening…" className="font-semibold text-cyan-700 hover:text-cyan-900 disabled:opacity-60">
+                      Match an online listing
+                    </PendingSubmitButton>
+                  </form>
+                </div>
+              ) : (
+                <div>
+                  <h3 className="text-sm font-bold text-slate-950">Match the online listing</h3>
+                  <p className="mt-0.5 mb-3 text-sm text-slate-600">
+                    Fills in the date, address and distances for you. Search by name or paste the registration link.
+                  </p>
+                  <CatalogMatchControls
                     bookingId={booking.id}
-                    occurrenceId={booking.occurrence_id}
-                    eventName={booking.event_name}
-                    races={races.rows.map((race) => ({
-                      id: race.id,
-                      name: race.name,
-                      scoring: race.scoring,
-                      ageGroups: race.age_groups,
-                      awards: race.awards,
-                    }))}
+                    suggestions={catalogSuggestions}
+                    searchResults={catalogSearchResults}
+                    searchQuery={listingQuery}
                   />
                 </div>
-                <ul className="mt-3 divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200">
-                  {raceRows.map((race) => (
-                    <li key={race.id}>
-                      <details id={`occurrence-race-${race.id}`} className="group/race">
-                        <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
-                          <span className="min-w-0 flex-1">
-                            <span className="flex flex-wrap items-baseline gap-x-2 font-semibold text-slate-950">
-                              {race.name}
-                              {race.distance_label && race.distance_label !== race.name ? (
-                                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-700">
-                                  {race.distance_label}
-                                </span>
-                              ) : null}
+              )}
+              {booking.source_prospect_id && access.canAccessProspecting ? (
+                <Link href={`/prospecting/${booking.source_prospect_id}`} className="mt-3 inline-block text-sm font-semibold text-cyan-700 hover:text-cyan-900">
+                  Original lead history
+                </Link>
+              ) : null}
+            </div>
+          </SetupStep>
+
+          <SetupStep
+            id="races"
+            step={2}
+            title="Races and awards"
+            done={isDone("races", "awards")}
+            summary={raceRows.length
+              ? `${raceRows.length} ${raceRows.length === 1 ? "race" : "races"} · ${raceRows
+                  .map((race) => race.distance_label || race.name)
+                  .join(", ")}${isDone("awards") ? " · awards set" : " · awards missing"}`
+              : "No races yet"}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-slate-600">
+                One row per distance. Open a race to set its start time and awards.
+              </p>
+              <AgeGroupFileTools
+                bookingId={booking.id}
+                occurrenceId={booking.occurrence_id}
+                eventName={booking.event_name}
+                races={races.rows.map((race) => ({
+                  id: race.id,
+                  name: race.name,
+                  scoring: race.scoring,
+                  ageGroups: race.age_groups,
+                  awards: race.awards,
+                }))}
+              />
+            </div>
+            <datalist id="race-distance-options">
+              {["1 Mile", "5K", "8K", "10K", "15K", "10 Mile", "Half Marathon", "Marathon", "Kids Run"].map((value) => (
+                <option key={value} value={value} />
+              ))}
+            </datalist>
+            <ul className="mt-4 divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200">
+              {raceRows.map((race) => (
+                <li key={race.id}>
+                  <details id={`occurrence-race-${race.id}`} className="group/race">
+                    <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+                      <span className="w-16 shrink-0 text-sm font-bold tabular-nums text-slate-950">
+                        {race.clock ?? <span className="text-amber-700">TBD</span>}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-baseline gap-x-2 font-semibold text-slate-950">
+                          {race.name}
+                          {race.distance_label && race.distance_label !== race.name ? (
+                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-700">
+                              {race.distance_label}
                             </span>
-                            <span className="mt-0.5 block text-sm text-slate-600">
-                              {race.clock ?? "Start TBD"}
-                              {" · "}
-                              {race.duration_override_minutes ?? race.estimated_duration_minutes ?? "?"} min
-                              {" · "}
-                              {race.scoringSummary ? (
-                                race.scoringSummary
-                              ) : (
-                                <span className="text-amber-700">No awards set</span>
-                              )}
-                            </span>
-                          </span>
-                          <span className="shrink-0 text-sm font-semibold text-cyan-700 group-open/race:hidden">Edit</span>
-                          <span className="hidden shrink-0 text-sm font-semibold text-slate-500 group-open/race:inline">Close</span>
-                        </summary>
-                        <div className="border-t border-slate-100 bg-white px-4 py-4">
-                          <form action={saveOccurrenceRaceAction} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                            <input type="hidden" name="bookingId" value={booking.id} />
-                            <input type="hidden" name="occurrenceId" value={booking.occurrence_id} />
-                            <input type="hidden" name="raceId" value={race.id} />
-                            <label className="text-sm">Name<input required name="name" defaultValue={race.name} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-                            <label className="text-sm">Distance label<input name="distanceLabel" defaultValue={race.distance_label ?? ""} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-                            <div>
-                              <span className="flex items-center justify-between gap-2 text-sm">
-                                Start time
-                                <CopyEventStartTimeButton eventStartLocal={booking.race_date_local} />
-                              </span>
-                              <input required type="datetime-local" name="startTime" defaultValue={race.start_time?.slice(0, 16) ?? ""} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
-                            </div>
-                            <label className="text-sm">Duration override (min)<input type="number" min="1" name="durationOverrideMinutes" defaultValue={race.duration_override_minutes ?? ""} placeholder={race.estimated_duration_minutes ? `${race.estimated_duration_minutes} estimated` : ""} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-                            <label className="text-sm">Miles<input type="number" min="0" step="0.001" name="distanceMiles" defaultValue={race.distance_miles ?? ""} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-                            <label className="text-sm">Meters<input type="number" min="1" name="distanceMeters" defaultValue={race.distance_meters ?? ""} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-                            <div className="sm:col-span-2 xl:col-span-3">
-                              <RaceScoringEditor
-                                key={`${race.id}:${JSON.stringify(race.scoring ?? null)}`}
-                                scoring={race.scoring}
-                                legacyAgeGroups={race.age_groups}
-                                legacyAwards={race.awards}
-                                flat
-                              />
-                            </div>
-                            <div className="flex flex-wrap items-center gap-3 sm:col-span-2 xl:col-span-3">
-                              <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 font-semibold text-white">Save race</PendingSubmitButton>
-                            </div>
-                          </form>
-                          <form action={deleteOccurrenceRaceAction} className="mt-3 text-right">
-                            <input type="hidden" name="bookingId" value={booking.id} />
-                            <input type="hidden" name="occurrenceId" value={booking.occurrence_id} />
-                            <input type="hidden" name="raceId" value={race.id} />
-                            <button className="text-sm font-semibold text-red-700">Remove race</button>
-                          </form>
-                        </div>
-                      </details>
-                    </li>
-                  ))}
-                  {!raceRows.length ? (
-                    <li className="px-4 py-3 text-sm text-slate-500">No races added yet.</li>
-                  ) : null}
-                  <li>
-                    <details className="group/add bg-cyan-50/50">
-                      <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-cyan-800 hover:bg-cyan-50 [&::-webkit-details-marker]:hidden">
-                        + Add race
-                      </summary>
-                      <form action={saveOccurrenceRaceAction} className="grid gap-3 border-t border-cyan-100 bg-white px-4 py-4 sm:grid-cols-2 xl:grid-cols-3">
+                          ) : null}
+                        </span>
+                        <span className="mt-0.5 block truncate text-sm text-slate-500">
+                          {race.scoringSummary || <span className="text-amber-700">No awards set</span>}
+                          {" · "}
+                          {race.duration_override_minutes ?? race.estimated_duration_minutes ?? "?"} min
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-sm font-semibold text-cyan-700 group-open/race:hidden">Edit</span>
+                      <span className="hidden shrink-0 text-sm font-semibold text-slate-500 group-open/race:inline">Close</span>
+                    </summary>
+                    <div className="border-t border-slate-100 bg-slate-50/50 px-4 py-4">
+                      <form action={saveOccurrenceRaceAction} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                         <input type="hidden" name="bookingId" value={booking.id} />
                         <input type="hidden" name="occurrenceId" value={booking.occurrence_id} />
-                        <label className="text-sm">Name<input required name="name" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-                        <label className="text-sm">Distance label<input name="distanceLabel" placeholder="5K" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
+                        <input type="hidden" name="raceId" value={race.id} />
+                        <label className={`${labelClass} sm:col-span-2`}>Race name<input required name="name" defaultValue={race.name} className={inputClass} /></label>
+                        <label className={labelClass}>Distance<input name="distanceLabel" list="race-distance-options" defaultValue={race.distance_label ?? ""} className={inputClass} /></label>
                         <div>
-                          <span className="flex items-center justify-between gap-2 text-sm">
-                            Start time
+                          <span className={`${labelClass} flex items-center justify-between gap-2`}>
+                            Start
                             <CopyEventStartTimeButton eventStartLocal={booking.race_date_local} />
                           </span>
-                          <input required type="datetime-local" name="startTime" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" />
+                          <input required type="datetime-local" name="startTime" defaultValue={race.start_time?.slice(0, 16) ?? ""} className={inputClass} />
                         </div>
-                        <label className="text-sm">Duration override (min)<input type="number" min="1" name="durationOverrideMinutes" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-                        <label className="text-sm">Miles<input type="number" min="0" step="0.001" name="distanceMiles" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-                        <label className="text-sm">Meters<input type="number" min="1" name="distanceMeters" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-                        <div className="sm:col-span-2 xl:col-span-3">
-                          <RaceScoringEditor flat />
+                        <details className="sm:col-span-2 xl:col-span-4">
+                          <summary className="cursor-pointer text-sm font-semibold text-slate-600">
+                            Distance and duration details
+                          </summary>
+                          <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                            <label className={labelClass}>Miles<input type="number" min="0" step="0.001" name="distanceMiles" defaultValue={race.distance_miles ?? ""} className={inputClass} /></label>
+                            <label className={labelClass}>Meters<input type="number" min="1" name="distanceMeters" defaultValue={race.distance_meters ?? ""} className={inputClass} /></label>
+                            <label className={labelClass}>Duration (min)<input type="number" min="1" name="durationOverrideMinutes" defaultValue={race.duration_override_minutes ?? ""} placeholder={race.estimated_duration_minutes ? `${race.estimated_duration_minutes} estimated` : ""} className={inputClass} /></label>
+                          </div>
+                        </details>
+                        <div className="sm:col-span-2 xl:col-span-4">
+                          <RaceScoringEditor
+                            key={`${race.id}:${JSON.stringify(race.scoring ?? null)}`}
+                            scoring={race.scoring}
+                            legacyAgeGroups={race.age_groups}
+                            legacyAwards={race.awards}
+                            flat
+                          />
                         </div>
-                        <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 font-semibold text-white sm:col-span-2 xl:col-span-3">Add race</PendingSubmitButton>
+                        <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 sm:justify-self-start">Save race</PendingSubmitButton>
                       </form>
-                    </details>
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </CollapsibleCard>
+                      <form action={deleteOccurrenceRaceAction} className="mt-3 text-right">
+                        <input type="hidden" name="bookingId" value={booking.id} />
+                        <input type="hidden" name="occurrenceId" value={booking.occurrence_id} />
+                        <input type="hidden" name="raceId" value={race.id} />
+                        <button className="text-sm font-semibold text-red-700 hover:text-red-900">Remove race</button>
+                      </form>
+                    </div>
+                  </details>
+                </li>
+              ))}
+              {!raceRows.length ? (
+                <li className="px-4 py-4 text-sm text-slate-500">
+                  No races yet. Match the online listing in step 1 to pull them in, or add one below.
+                </li>
+              ) : null}
+              <li>
+                <details className="bg-white">
+                  <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold text-cyan-800 hover:bg-cyan-50 [&::-webkit-details-marker]:hidden">
+                    <Plus aria-hidden className="size-4" /> Add a race
+                  </summary>
+                  <form action={saveOccurrenceRaceAction} className="grid gap-3 border-t border-slate-100 bg-slate-50/50 px-4 py-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <input type="hidden" name="bookingId" value={booking.id} />
+                    <input type="hidden" name="occurrenceId" value={booking.occurrence_id} />
+                    <label className={`${labelClass} sm:col-span-2`}>Race name<input required name="name" placeholder="Turkey Trot 5K" className={inputClass} /></label>
+                    <label className={labelClass}>Distance<input name="distanceLabel" list="race-distance-options" placeholder="5K" className={inputClass} /></label>
+                    <label className={labelClass}>Start<input required type="datetime-local" name="startTime" defaultValue={booking.race_date_local && !booking.race_date_local.endsWith("T00:00") ? booking.race_date_local : ""} className={inputClass} /></label>
+                    <div className="sm:col-span-2 xl:col-span-4">
+                      <RaceScoringEditor flat />
+                    </div>
+                    <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 sm:justify-self-start">Add race</PendingSubmitButton>
+                  </form>
+                </details>
+              </li>
+            </ul>
+          </SetupStep>
 
-          <CollapsibleCard
+          <SetupStep
+            id="schedule"
+            step={3}
+            title="Schedule"
+            done={isDone("timer_location")}
+            summary={[
+              effectiveArrival ? `Arrive ${formatClockOnly(effectiveArrival, booking.timezone)}` : "Arrival TBD",
+              effectiveDeparture ? `done ${formatClockOnly(effectiveDeparture, booking.timezone)}` : null,
+              timerLocationLabel ?? "on-site or remote not set",
+            ].filter(Boolean).join(" · ")}
+          >
+            <form action={updateOccurrenceOperationsAction} className="space-y-4">
+              <input type="hidden" name="bookingId" value={booking.id} />
+              <input type="hidden" name="occurrenceId" value={booking.occurrence_id} />
+              <ScheduleOverrideEditor
+                arrivalDisplay={formatDate(effectiveArrival, true)}
+                departureDisplay={formatDate(effectiveDeparture, true)}
+                arrivalOverridden={Boolean(booking.arrival_override_at)}
+                departureOverridden={Boolean(booking.departure_override_at)}
+                arrivalOverrideLocal={booking.arrival_override_local}
+                departureOverrideLocal={booking.departure_override_local}
+                extra={(
+                  <label className="text-sm">
+                    <span className="text-xs uppercase text-slate-500">Timing from</span>
+                    <select
+                      name="timerLocation"
+                      defaultValue={booking.timer_location ?? ""}
+                      className={inputClass}
+                    >
+                      <option value="">Choose…</option>
+                      <option value="on_site">On-site</option>
+                      <option value="remote">Remote</option>
+                    </select>
+                  </label>
+                )}
+              />
+              <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800">
+                Save schedule
+              </PendingSubmitButton>
+            </form>
+          </SetupStep>
+
+          <SetupStep
             id="crew"
-            storageKey="booking:crew"
+            step={4}
             title="Crew"
-            icon={<Users className="size-5 text-cyan-700" />}
-            meta={crew.rows.length ? `· ${crew.rows.length}` : "· none assigned"}
+            done={isDone("crew")}
+            summary={crew.rows.length
+              ? crew.rows.map((member) => member.crew_name).join(", ")
+              : "Nobody assigned"}
           >
             <CrewAssignmentPanel
               bookingId={booking.id}
@@ -1096,112 +1107,112 @@ export default async function BookingDetailPage({
                 phone: person.phone,
               }))}
             />
-          </CollapsibleCard>
+          </SetupStep>
 
-          <CollapsibleCard
-            id="timing-setup"
-            storageKey="booking:timing-setup"
-            defaultOpen={false}
+          <SetupStep
+            id="timing"
+            step={5}
             title="Timing setup"
-            icon={<Route className="size-5 text-cyan-700" />}
-            meta={
-              [
-                booking.hardware_event_name,
-                coursePoints.rows.length
-                  ? `${coursePoints.rows.length} ${coursePoints.rows.length === 1 ? "point" : "points"}`
-                  : null,
-                booking.scoring_expectations || booking.post_event_expectations || booking.operations_notes
-                  ? "notes"
-                  : null,
-              ].filter(Boolean).length
-                ? `· ${[
-                    booking.hardware_event_name,
-                    coursePoints.rows.length
-                      ? `${coursePoints.rows.length} ${coursePoints.rows.length === 1 ? "point" : "points"}`
-                      : null,
-                    booking.scoring_expectations || booking.post_event_expectations || booking.operations_notes
-                      ? "notes"
-                      : null,
-                  ].filter(Boolean).join(" · ")}`
-                : "· hardware, course points, expectations"
-            }
+            done={isDone("hardware", "course_points")}
+            summary={[
+              booking.hardware_event_name ?? "no hardware name",
+              coursePoints.rows.length
+                ? coursePoints.rows.map((point) => point.hardware_point_name || point.name).join(", ")
+                : "no course points",
+            ].join(" · ")}
           >
-            <div className="space-y-6">
-              <section className="space-y-3">
-                <h3 className="text-sm font-bold text-slate-950">Hardware and course points</h3>
-                <form action={updateOccurrenceOperationsAction} className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
-                  <input type="hidden" name="bookingId" value={booking.id} />
-                  <input type="hidden" name="occurrenceId" value={booking.occurrence_id} />
-                  <label className="text-sm">Hardware event name
-                    <input
-                      name="hardwareEventName"
-                      defaultValue={booking.hardware_event_name ?? ""}
-                      className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
-                    />
-                  </label>
-                  <PendingSubmitButton className="rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white">
-                    Save
-                  </PendingSubmitButton>
-                </form>
-                <div className="grid gap-2 sm:grid-cols-2">
+            <div className="space-y-5">
+              <form action={updateOccurrenceOperationsAction} className="flex flex-wrap items-end gap-3">
+                <input type="hidden" name="bookingId" value={booking.id} />
+                <input type="hidden" name="occurrenceId" value={booking.occurrence_id} />
+                <label className={`${labelClass} min-w-[12rem] flex-1`}>
+                  Hardware event name
+                  <input name="hardwareEventName" defaultValue={booking.hardware_event_name ?? ""} placeholder="e.g. WTT3K" className={inputClass} />
+                </label>
+                <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800">
+                  Save
+                </PendingSubmitButton>
+              </form>
+
+              <div>
+                <h3 className="text-sm font-bold text-slate-950">Course points</h3>
+                <ul className="mt-2 divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200">
                   {coursePoints.rows.map((point) => (
-                    <details key={point.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
-                      <summary className="cursor-pointer">
-                        <strong>{point.name}</strong>
-                        {point.hardware_point_name ? ` · ${point.hardware_point_name}` : ""}
+                    <li key={point.id}>
+                      <details className="group/point">
+                        <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-2.5 text-sm hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+                          <span className="min-w-0 flex-1">
+                            <span className="font-semibold text-slate-950">{point.name}</span>
+                            {point.hardware_point_name ? <span className="text-slate-500"> · {point.hardware_point_name}</span> : null}
+                            {point.notes ? <span className="block truncate text-slate-500">{point.notes}</span> : null}
+                          </span>
+                          <span className="text-sm font-semibold text-cyan-700 group-open/point:hidden">Edit</span>
+                        </summary>
+                        <div className="border-t border-slate-100 bg-slate-50/50 px-4 py-3">
+                          <form action={saveCoursePointAction} className="grid gap-3 sm:grid-cols-3">
+                            <input type="hidden" name="bookingId" value={booking.id} />
+                            <input type="hidden" name="occurrenceId" value={booking.occurrence_id} />
+                            <input type="hidden" name="pointId" value={point.id} />
+                            <label className={labelClass}>Point name<input required name="name" defaultValue={point.name} className={inputClass} /></label>
+                            <label className={labelClass}>Hardware name<input name="hardwarePointName" defaultValue={point.hardware_point_name ?? ""} className={inputClass} /></label>
+                            <label className={labelClass}>Notes<input name="notes" defaultValue={point.notes ?? ""} className={inputClass} /></label>
+                            <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 sm:justify-self-start">Save point</PendingSubmitButton>
+                          </form>
+                          <form action={deleteCoursePointAction} className="mt-2 text-right">
+                            <input type="hidden" name="bookingId" value={booking.id} />
+                            <input type="hidden" name="occurrenceId" value={booking.occurrence_id} />
+                            <input type="hidden" name="pointId" value={point.id} />
+                            <button className="text-sm font-semibold text-red-700 hover:text-red-900">Remove point</button>
+                          </form>
+                        </div>
+                      </details>
+                    </li>
+                  ))}
+                  <li>
+                    <details>
+                      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-sm font-semibold text-cyan-800 hover:bg-cyan-50 [&::-webkit-details-marker]:hidden">
+                        <Plus aria-hidden className="size-4" /> Add a course point
                       </summary>
-                      <form action={saveCoursePointAction} className="mt-3 space-y-2">
+                      <form action={addCoursePointAction} className="grid gap-3 border-t border-slate-100 bg-slate-50/50 px-4 py-3 sm:grid-cols-3">
                         <input type="hidden" name="bookingId" value={booking.id} />
                         <input type="hidden" name="occurrenceId" value={booking.occurrence_id} />
-                        <input type="hidden" name="pointId" value={point.id} />
-                        <label className="block">Point name<input required name="name" defaultValue={point.name} className="mt-1 w-full rounded-lg border bg-white px-3 py-2" /></label>
-                        <label className="block">Hardware name<input name="hardwarePointName" defaultValue={point.hardware_point_name ?? ""} className="mt-1 w-full rounded-lg border bg-white px-3 py-2" /></label>
-                        <label className="block">Notes<input name="notes" defaultValue={point.notes ?? ""} className="mt-1 w-full rounded-lg border bg-white px-3 py-2" /></label>
-                        <PendingSubmitButton className="font-semibold text-cyan-700">Save course point</PendingSubmitButton>
-                      </form>
-                      <form action={deleteCoursePointAction} className="mt-2">
-                        <input type="hidden" name="bookingId" value={booking.id} />
-                        <input type="hidden" name="occurrenceId" value={booking.occurrence_id} />
-                        <input type="hidden" name="pointId" value={point.id} />
-                        <button className="font-semibold text-red-700">Remove</button>
+                        <label className={labelClass}>Point name<input required name="name" placeholder="Finish" className={inputClass} /></label>
+                        <label className={labelClass}>Hardware name<input name="hardwarePointName" placeholder="POPPY" className={inputClass} /></label>
+                        <label className={labelClass}>Notes<input name="notes" className={inputClass} /></label>
+                        <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 sm:justify-self-start">Add point</PendingSubmitButton>
                       </form>
                     </details>
-                  ))}
-                </div>
-                <details className="rounded-lg border border-dashed border-slate-300">
-                  <summary className="cursor-pointer list-none px-3 py-2 text-sm font-semibold text-cyan-800 [&::-webkit-details-marker]:hidden">
-                    + Add course point
-                  </summary>
-                  <form action={addCoursePointAction} className="grid gap-3 border-t border-slate-200 p-3 sm:grid-cols-3">
-                    <input type="hidden" name="bookingId" value={booking.id} />
-                    <input type="hidden" name="occurrenceId" value={booking.occurrence_id} />
-                    <label className="text-sm">Point name<input required name="name" placeholder="Finish" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-                    <label className="text-sm">Hardware point name<input name="hardwarePointName" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-                    <label className="text-sm">Notes<input name="notes" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-                    <button className="rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white sm:col-span-3">Add course point</button>
-                  </form>
-                </details>
-              </section>
-
-              <section className="space-y-3 border-t border-slate-200 pt-5">
-                <h3 className="flex items-center gap-2 text-sm font-bold text-slate-950">
-                  <ListChecks className="size-4 text-cyan-700" /> Expectations and notes
-                </h3>
-                <form action={updateOccurrenceOperationsAction} className="grid gap-4 sm:grid-cols-2">
-                  <input type="hidden" name="bookingId" value={booking.id} />
-                  <input type="hidden" name="occurrenceId" value={booking.occurrence_id} />
-                  <label className="text-sm">Scoring/support expectations<textarea name="scoringExpectations" defaultValue={booking.scoring_expectations ?? ""} rows={3} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-                  <label className="text-sm">Post-event expectations<textarea name="postEventExpectations" defaultValue={booking.post_event_expectations ?? ""} rows={3} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-                  <label className="text-sm sm:col-span-2">Operations notes<textarea name="operationsNotes" defaultValue={booking.operations_notes ?? ""} rows={3} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-                  <PendingSubmitButton className="rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white sm:col-span-2 sm:justify-self-start">
-                    Save expectations
-                  </PendingSubmitButton>
-                </form>
-              </section>
+                  </li>
+                </ul>
+              </div>
             </div>
-          </CollapsibleCard>
+          </SetupStep>
 
-          <div id="activity" className="scroll-mt-32 space-y-5">
+          <SetupStep
+            id="notes"
+            step={6}
+            title="Expectations and notes"
+            done={notesFilled}
+            defaultOpen={false}
+            summary={notesFilled
+              ? [booking.scoring_expectations, booking.post_event_expectations, booking.operations_notes]
+                  .filter(Boolean)
+                  .join(" · ")
+              : "Optional · scoring support, post-event and ops notes"}
+          >
+            <form action={updateOccurrenceOperationsAction} className="grid gap-4 sm:grid-cols-2">
+              <input type="hidden" name="bookingId" value={booking.id} />
+              <input type="hidden" name="occurrenceId" value={booking.occurrence_id} />
+              <label className={labelClass}>Scoring and support<textarea name="scoringExpectations" defaultValue={booking.scoring_expectations ?? ""} rows={3} placeholder="What the client expects from scoring on the day" className={inputClass} /></label>
+              <label className={labelClass}>After the race<textarea name="postEventExpectations" defaultValue={booking.post_event_expectations ?? ""} rows={3} placeholder="Results posting, awards list, recap…" className={inputClass} /></label>
+              <label className={`${labelClass} sm:col-span-2`}>Operations notes<textarea name="operationsNotes" defaultValue={booking.operations_notes ?? ""} rows={3} placeholder="Parking, power, start line setup…" className={inputClass} /></label>
+              <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 sm:justify-self-start">
+                Save notes
+              </PendingSubmitButton>
+            </form>
+          </SetupStep>
+
+          <div id="activity" className="scroll-mt-24 space-y-4 pt-2">
             <ActivityComposer
               recordKind="booking"
               recordId={booking.id}
@@ -1274,80 +1285,104 @@ export default async function BookingDetailPage({
           </div>
         </div>
 
-        <aside className="min-w-0 space-y-5">
-          <section id="client" className="scroll-mt-32 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="flex items-center gap-2 text-lg font-bold text-slate-950">
-                <Building2 className="size-5 text-cyan-700" /> Client
-              </h2>
-              {edit === "relationships" ? (
-                <Link href={`/bookings/${booking.id}#client`} className="text-sm font-semibold text-slate-600">Cancel</Link>
-              ) : (
-                <Link href={`/bookings/${booking.id}?edit=relationships#client`} className="text-sm font-semibold text-cyan-700">Edit</Link>
+        <aside className="min-w-0 space-y-5 lg:col-start-2 lg:row-start-2">
+          <section id="client" className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <InlineEdit
+              version={JSON.stringify([
+                booking.direct_client_id, booking.event_owner_id,
+                booking.primary_contact_person_id, booking.assigned_user_id,
+              ])}
+              heading={<h2 className="flex items-center gap-2 text-base font-bold text-slate-950"><Building2 className="size-4 text-cyan-700" /> Client</h2>}
+              view={(
+                <dl className="space-y-3 text-sm">
+                  <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Client</dt><dd className="font-medium"><Link href={`/organizations/${booking.direct_client_id}`} className="hover:text-cyan-700">{booking.direct_client}</Link>{booking.event_owner && booking.event_owner_id !== booking.direct_client_id ? <span className="block text-slate-500">for {booking.event_owner}</span> : null}</dd></div>
+                  <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Contact</dt><dd className="font-medium">{booking.primary_contact ?? <span className="text-slate-400">Not set</span>}{booking.primary_contact_email ? <span className="block font-normal"><MailtoLink email={booking.primary_contact_email} className="text-cyan-700 hover:underline" /></span> : null}</dd></div>
+                  <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Assigned to</dt><dd className="font-medium">{booking.assignee ?? <span className="text-slate-400">Unassigned</span>}</dd></div>
+                </dl>
               )}
-            </div>
-            {edit === "relationships" ? (
-              <form action={updateBookingRelationshipsAction} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+            >
+              <form action={updateBookingRelationshipsAction} className="space-y-3">
                 <input type="hidden" name="bookingId" value={booking.id} />
                 <input type="hidden" name="occurrenceId" value={booking.occurrence_id} />
-                <label className="text-sm">Direct client<select required name="directClientId" defaultValue={booking.direct_client_id} className="mt-1 w-full rounded-lg border px-3 py-2">{organizations.rows.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-                <label className="text-sm">Event owner<select name="eventOwnerId" defaultValue={booking.event_owner_id ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2"><option value="">None</option>{organizations.rows.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-                <label className="text-sm">Primary contact<select name="primaryContactPersonId" defaultValue={booking.primary_contact_person_id ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2"><option value="">None</option>{people.rows.map((item) => <option key={item.id} value={item.id}>{item.display_name}</option>)}</select></label>
-                <label className="text-sm">Assignee<select name="assignedUserId" defaultValue={booking.assigned_user_id ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2"><option value="">Unassigned</option>{users.rows.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-                <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 font-semibold text-white sm:col-span-2 lg:col-span-1">Save</PendingSubmitButton>
+                <label className={labelClass}>Client (who pays)<select required name="directClientId" defaultValue={booking.direct_client_id} className={inputClass}>{organizations.rows.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                <label className={labelClass}>Event owner<select name="eventOwnerId" defaultValue={booking.event_owner_id ?? ""} className={inputClass}><option value="">Same as client</option>{organizations.rows.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                <label className={labelClass}>Contact<select name="primaryContactPersonId" defaultValue={booking.primary_contact_person_id ?? ""} className={inputClass}><option value="">None</option>{people.rows.map((item) => <option key={item.id} value={item.id}>{item.display_name}</option>)}</select></label>
+                <label className={labelClass}>Assigned to<select name="assignedUserId" defaultValue={booking.assigned_user_id ?? ""} className={inputClass}><option value="">Unassigned</option>{users.rows.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800">Save client</PendingSubmitButton>
               </form>
-            ) : (
-              <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-1">
-                <div><dt className="text-xs uppercase text-slate-500">Direct client</dt><dd className="font-medium"><Link href={`/organizations/${booking.direct_client_id}`} className="hover:text-cyan-700">{booking.direct_client}</Link></dd></div>
-                <div><dt className="text-xs uppercase text-slate-500">Event owner</dt><dd className="font-medium">{booking.event_owner ?? "Same as client"}</dd></div>
-                <div><dt className="text-xs uppercase text-slate-500">Primary contact</dt><dd className="font-medium">{booking.primary_contact ?? "Not set"}{booking.primary_contact_email ? <span className="block font-normal"><MailtoLink email={booking.primary_contact_email} className="text-cyan-700 underline hover:text-cyan-900" /></span> : null}</dd></div>
-                <div><dt className="text-xs uppercase text-slate-500">Assignee</dt><dd className="font-medium">{booking.assignee ?? "Unassigned"}</dd></div>
-              </dl>
-            )}
+            </InlineEdit>
           </section>
 
           {canViewFinancials ? (
-            <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="flex items-center gap-2 text-lg font-bold text-slate-950">
-                  <Banknote className="size-5 text-cyan-700" /> Financials
-                </h2>
-                {edit === "financials" ? (
-                  <Link href={`/bookings/${booking.id}#client`} className="text-sm font-semibold text-slate-600">Cancel</Link>
-                ) : (
-                  <Link href={`/bookings/${booking.id}?edit=financials#client`} className="text-sm font-semibold text-cyan-700">Edit</Link>
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <InlineEdit
+                version={JSON.stringify([
+                  booking.expected_revenue, booking.amount_paid, booking.payment_due_local,
+                  booking.payment_local, booking.completed_local, booking.notes,
+                ])}
+                heading={<h2 className="flex items-center gap-2 text-base font-bold text-slate-950"><Banknote className="size-4 text-cyan-700" /> Money</h2>}
+                view={(
+                  <div className="space-y-3 text-sm">
+                    <div className="flex items-end justify-between gap-3">
+                      <div>
+                        <p className="text-2xl font-bold tabular-nums text-slate-950">
+                          {formatMoney(paidAmount > 0 ? booking.amount_paid : booking.expected_revenue)}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {paidAmount > 0
+                            ? `paid${booking.expected_revenue && Number(booking.expected_revenue) !== paidAmount ? ` · ${formatMoney(booking.expected_revenue)} expected` : ""}`
+                            : "expected"}
+                        </p>
+                      </div>
+                      <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                        booking.payment_at
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-amber-100 text-amber-800"
+                      }`}>
+                        {booking.payment_at ? `Paid ${formatShortDate(booking.payment_at)}` : booking.payment_due_at ? `Due ${formatShortDate(booking.payment_due_at)}` : "Unpaid"}
+                      </span>
+                    </div>
+                    {booking.completed_at ? (
+                      <p className="text-slate-500">Completed {formatShortDate(booking.completed_at)}</p>
+                    ) : null}
+                    {booking.notes ? (
+                      <p className="whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-slate-700">{booking.notes}</p>
+                    ) : null}
+                  </div>
                 )}
-              </div>
-              {edit === "financials" ? (
-                <form action={updateBookingFinancialsAction} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+              >
+                <form action={updateBookingFinancialsAction} className="grid grid-cols-2 gap-3">
                   <input type="hidden" name="bookingId" value={booking.id} />
-                  <label className="text-sm">Expected<input name="expectedRevenue" defaultValue={booking.expected_revenue ?? ""} inputMode="decimal" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-                  <label className="text-sm">Amount paid<input name="amountPaid" defaultValue={booking.amount_paid ?? ""} inputMode="decimal" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-                  <label className="text-sm">Payment due<input type="datetime-local" name="paymentDueAt" defaultValue={booking.payment_due_local ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
-                  <label className="text-sm">Paid on<input type="datetime-local" name="paymentAt" defaultValue={booking.payment_local ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
-                  <label className="text-sm">Completed<input type="datetime-local" name="completedAt" defaultValue={booking.completed_local ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
-                  <label className="text-sm sm:col-span-2 lg:col-span-1">Notes<textarea name="notes" defaultValue={booking.notes ?? ""} rows={3} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-                  <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 font-semibold text-white sm:col-span-2 lg:col-span-1">Save financials</PendingSubmitButton>
+                  <label className={labelClass}>Expected $<input name="expectedRevenue" defaultValue={booking.expected_revenue ?? ""} inputMode="decimal" className={inputClass} /></label>
+                  <label className={labelClass}>Paid $<input name="amountPaid" defaultValue={booking.amount_paid ?? ""} inputMode="decimal" className={inputClass} /></label>
+                  <label className={`${labelClass} col-span-2`}>Payment due<input type="datetime-local" name="paymentDueAt" defaultValue={booking.payment_due_local ?? ""} className={inputClass} /></label>
+                  <label className={`${labelClass} col-span-2`}>Paid on<input type="datetime-local" name="paymentAt" defaultValue={booking.payment_local ?? ""} className={inputClass} /></label>
+                  <label className={`${labelClass} col-span-2`}>Completed<input type="datetime-local" name="completedAt" defaultValue={booking.completed_local ?? ""} className={inputClass} /></label>
+                  <label className={`${labelClass} col-span-2`}>Notes<textarea name="notes" defaultValue={booking.notes ?? ""} rows={3} className={inputClass} /></label>
+                  <PendingSubmitButton className="col-span-2 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 justify-self-start">Save money</PendingSubmitButton>
                 </form>
-              ) : (
-                <>
-                  <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
-                    <div><dt className="text-xs uppercase text-slate-500">Expected</dt><dd className="text-base font-semibold">{formatMoney(booking.expected_revenue)}</dd></div>
-                    <div><dt className="text-xs uppercase text-slate-500">Paid</dt><dd className={`text-base font-semibold ${paidAmount > 0 ? "text-emerald-700" : ""}`}>{paidAmount > 0 ? formatMoney(booking.amount_paid) : "—"}</dd></div>
-                    <div><dt className="text-xs uppercase text-slate-500">Payment due</dt><dd>{formatDate(booking.payment_due_at)}</dd></div>
-                    <div><dt className="text-xs uppercase text-slate-500">Paid on</dt><dd>{formatDate(booking.payment_at)}</dd></div>
-                    <div><dt className="text-xs uppercase text-slate-500">Completed</dt><dd>{formatDate(booking.completed_at)}</dd></div>
-                  </dl>
-                  {booking.notes ? (
-                    <p className="mt-3 whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{booking.notes}</p>
-                  ) : null}
-                </>
-              )}
+              </InlineEdit>
             </section>
           ) : null}
 
-          <section className="rounded-xl border border-red-200 bg-red-50 p-5">
-            <h2 className="font-bold text-red-950">Danger zone</h2>
+          <section id="calendar" className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-slate-950">
+              <CalendarDays className="size-4 text-cyan-700" /> Calendar invite
+            </h2>
+            <BookingCalendarCard
+              bookingId={booking.id}
+              link={calendarRow}
+              canCreate={Boolean(calendarUrl)}
+              templateUrl={calendarUrl}
+              dateMismatch={catalogOverview?.dateMismatch}
+              tone="light"
+            />
+          </section>
+
+          <details className="rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm shadow-sm">
+            <summary className="cursor-pointer font-semibold text-slate-600">
+              {booking.archived_at ? "Archived · restore or delete" : "Archive this booking"}
+            </summary>
             {booking.archived_at ? (
               <div className="mt-3 space-y-4">
                 <form action={setBookingArchivedAction}>
@@ -1356,7 +1391,7 @@ export default async function BookingDetailPage({
                   <button className="rounded-lg border border-slate-300 bg-white px-4 py-2 font-semibold">Restore booking</button>
                 </form>
                 <form action={permanentlyDeleteBookingAction} className="space-y-2">
-                  <label className="block text-sm">Type DELETE to permanently remove eligible CRM-owned data.
+                  <label className="block text-sm text-red-900">Type DELETE to permanently remove eligible CRM-owned data.
                     <input required name="confirmation" className="mt-1 block w-full rounded-lg border border-red-300 px-3 py-2" />
                   </label>
                   <input type="hidden" name="bookingId" value={booking.id} />
@@ -1367,30 +1402,14 @@ export default async function BookingDetailPage({
               <form action={setBookingArchivedAction} className="mt-3">
                 <input type="hidden" name="bookingId" value={booking.id} />
                 <input type="hidden" name="operation" value="archive" />
+                <p className="mb-2 text-slate-500">Hides it from lists. You can restore it later.</p>
                 <button className="rounded-lg bg-red-700 px-4 py-2 font-semibold text-white">Archive booking</button>
               </form>
             )}
-          </section>
+          </details>
         </aside>
       </div>
     </div>
-  );
-}
-
-function GlanceStat({
-  label,
-  href,
-  children,
-}: {
-  label: string;
-  href: string;
-  children: ReactNode;
-}) {
-  return (
-    <a href={href} className="block min-w-0 bg-white px-4 py-3 hover:bg-slate-50">
-      <span className="block text-xs font-semibold uppercase tracking-wider text-slate-500">{label}</span>
-      <span className="mt-0.5 block truncate text-sm font-semibold text-slate-950">{children}</span>
-    </a>
   );
 }
 
@@ -1405,7 +1424,7 @@ function formatMoney(value: string | null) {
   }).format(amount);
 }
 
-/** "2026-11-26 07:30:00" (race wall-clock time) → "7:30 AM". */
+/** "2026-11-26 07:30:00" or "2026-11-26T07:30" (wall-clock time) → "7:30 AM". */
 function formatRaceClock(value: string | null) {
   const match = value?.match(/[T ](\d{2}):(\d{2})/);
   if (!match) return null;
@@ -1418,5 +1437,23 @@ function formatClockOnly(value: string, timeZone: string | null) {
   return new Intl.DateTimeFormat("en-US", {
     timeStyle: "short",
     timeZone: timeZone || "America/New_York",
+  }).format(new Date(value));
+}
+
+function formatLongDate(value: string, timeZone: string | null) {
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: timeZone || "America/New_York",
+  }).format(new Date(value));
+}
+
+function formatShortDate(value: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "America/New_York",
   }).format(new Date(value));
 }
