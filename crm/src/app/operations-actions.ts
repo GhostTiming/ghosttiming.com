@@ -600,6 +600,58 @@ export async function addCrewAssignmentAction(formData: FormData) {
   if (!inserted.rowCount) {
     throw new Error("Crew contact must be an active person tagged to this client.");
   }
+  await clearCrewSkip(getPool(), input.occurrenceId);
+  refreshBooking(input.bookingId);
+}
+
+/** Adding crew means crew is needed after all, so drop any "skip crew" mark. */
+async function clearCrewSkip(
+  db: { query: (sql: string, params: unknown[]) => Promise<unknown> },
+  occurrenceId: string,
+) {
+  await db.query(
+    `UPDATE crm.event_occurrences SET crew_skipped_at = NULL
+     WHERE id = $1::uuid AND crew_skipped_at IS NOT NULL`,
+    [occurrenceId],
+  );
+}
+
+/** Mark a booking as needing no crew (skip = "1"), or undo that (skip = "0"). */
+export async function setCrewSkippedAction(formData: FormData) {
+  const { user } = await requireOperator(formData);
+  const input = z.object({
+    bookingId: uuid,
+    occurrenceId: uuid,
+    skip: z.enum(["0", "1"]),
+  }).parse({
+    bookingId: formData.get("bookingId"),
+    occurrenceId: formData.get("occurrenceId"),
+    skip: formData.get("skip"),
+  });
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+    const changed = await client.query(
+      `
+        UPDATE crm.event_occurrences occurrence
+        SET crew_skipped_at = CASE WHEN $3 = '1' THEN now() ELSE NULL END,
+            updated_at = now()
+        FROM crm.bookings booking
+        WHERE booking.id = $1::uuid AND booking.occurrence_id = $2::uuid
+          AND occurrence.id = booking.occurrence_id
+      `,
+      [input.bookingId, input.occurrenceId, input.skip],
+    );
+    if (!changed.rowCount) throw new Error("Booking occurrence not found.");
+    await appendAuditActivity(client, { bookingId: input.bookingId }, user,
+      input.skip === "1" ? "Crew marked as not needed" : "Crew needed again");
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
   refreshBooking(input.bookingId);
 }
 
@@ -652,6 +704,7 @@ export async function createCrewMemberAction(formData: FormData) {
       `,
       [input.occurrenceId, personId, input.role ?? null],
     );
+    await clearCrewSkip(client, input.occurrenceId);
     await appendAuditActivity(client, { bookingId: input.bookingId }, user,
       `Crew member added: ${displayName}`);
     await client.query("COMMIT");

@@ -14,6 +14,8 @@ export type ReadinessInput = {
   timerLocation: string | null;
   races: { startTime: string | null; scoringSummary: string }[];
   crewCount: number;
+  /** Booking marked as needing no crew. */
+  crewSkipped?: boolean;
   hardwareEventName: string | null;
   coursePointCount: number;
   prepItems: { key: string; label: string; status: string }[];
@@ -66,10 +68,10 @@ export function bookingReadiness(input: ReadinessInput): ReadinessItem[] {
     },
     {
       key: "crew",
-      label: "Crew assigned",
-      done: input.crewCount > 0,
+      label: input.crewCount === 0 && input.crewSkipped ? "Crew not needed" : "Crew assigned",
+      done: input.crewCount > 0 || Boolean(input.crewSkipped),
       href: "#crew",
-      hint: "Nobody yet",
+      hint: "Nobody yet, or skip it",
     },
     {
       key: "hardware",

@@ -7,6 +7,7 @@ import {
   createCrewMemberAction,
   deleteCrewAssignmentAction,
   saveCrewAssignmentAction,
+  setCrewSkippedAction,
 } from "@/app/operations-actions";
 import { MailtoLink } from "@/components/crm-links";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
@@ -72,6 +73,7 @@ export function CrewAssignmentPanel({
   clientOrganizationName,
   emailTemplates,
   emailSignatures = [],
+  crewSkipped,
 }: {
   bookingId: string;
   occurrenceId: string;
@@ -81,6 +83,8 @@ export function CrewAssignmentPanel({
   clientOrganizationName: string;
   emailTemplates: EmailTemplateSummary[];
   emailSignatures: EmailSignatureSummary[];
+  /** Pass to offer "Skip, no crew needed" (false) or "Undo skip" (true) when nobody is assigned. */
+  crewSkipped?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [addingMember, setAddingMember] = useState(false);
@@ -314,13 +318,28 @@ export function CrewAssignmentPanel({
             </PendingSubmitButton>
           </form>
         ) : (
-          <button
-            type="button"
-            onClick={() => setAddingMember(true)}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
-          >
-            Add crew member
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAddingMember(true)}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+            >
+              Add crew member
+            </button>
+            {crewSkipped !== undefined && !assigned.length ? (
+              <form action={setCrewSkippedAction}>
+                <input type="hidden" name="bookingId" value={bookingId} />
+                <input type="hidden" name="occurrenceId" value={occurrenceId} />
+                <input type="hidden" name="skip" value={crewSkipped ? "0" : "1"} />
+                <PendingSubmitButton
+                  className="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100"
+                  pendingLabel="Saving…"
+                >
+                  {crewSkipped ? "Undo skip" : "Skip, no crew needed"}
+                </PendingSubmitButton>
+              </form>
+            ) : null}
+          </div>
         )}
       </div>
     </div>

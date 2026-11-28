@@ -54,6 +54,15 @@ describe("bookingReadiness", () => {
     expect(byKey.calendar.hint).toBe("Not created");
   });
 
+  it("counts skipped crew as ready until someone is added", () => {
+    const skipped = bookingReadiness({ ...ready, crewCount: 0, crewSkipped: true });
+    const crew = skipped.find((item) => item.key === "crew");
+    expect(crew?.done).toBe(true);
+    expect(crew?.label).toBe("Crew not needed");
+    const staffed = bookingReadiness({ ...ready, crewCount: 1, crewSkipped: true });
+    expect(staffed.find((item) => item.key === "crew")?.label).toBe("Crew assigned");
+  });
+
   it("does not need an address for a remote timer", () => {
     const items = bookingReadiness({ ...ready, location: "", timerLocation: "remote" });
     expect(items.find((item) => item.key === "event")?.done).toBe(true);

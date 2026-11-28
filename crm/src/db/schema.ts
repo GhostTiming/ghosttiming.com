@@ -381,6 +381,8 @@ export const eventOccurrences = crm.table(
     zipcodeOverride: text("zipcode_override"),
     timerLocation: timerLocation("timer_location"),
     hardwareEventName: text("hardware_event_name"),
+    /** Set when the booking needs no crew; cleared when crew is added. */
+    crewSkippedAt: timestamp("crew_skipped_at", { withTimezone: true }),
     scoringExpectations: text("scoring_expectations"),
     postEventExpectations: text("post_event_expectations"),
     notes: text("notes"),

@@ -1,4 +1,5 @@
 import {
+  mergeAgeBandsAcrossGenders,
   parseRaceScoring,
   scoringFromLegacyText,
   serializeRaceScoring,
@@ -145,10 +146,11 @@ export function fileRowsFromAgeBands(
   for (const band of bands) {
     const codes = fileGendersFromBand(band.genders);
     if (!codes.length) continue;
-    const expanded =
-      codes.length === AGE_GROUP_FILE_GENDERS.length
-        ? [codes]
-        : codes.map((code) => [code]);
+    // Only a "combined" band is one shared row (Contact Timer); a band listing
+    // male + female (+ non-binary) is written as one row per gender, F then M.
+    const expanded = band.genders.includes("combined")
+      ? [codes]
+      : codes.map((code) => [code]);
     for (const genders of expanded) {
       const minAge = band.minAge ?? 0;
       const maxAge = band.maxAge ?? 99;
@@ -320,6 +322,6 @@ export function scoringWithImportedAgeGroups(
   const scoring = parseRaceScoring(current);
   return serializeRaceScoring({
     ...scoring,
-    ageGroups,
+    ageGroups: mergeAgeBandsAcrossGenders(ageGroups),
   });
 }

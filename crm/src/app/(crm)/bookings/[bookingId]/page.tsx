@@ -146,6 +146,7 @@ type BookingDetail = {
   notes: string | null;
   source_prospect_id: string | null;
   hardware_event_name: string | null;
+  crew_skipped_at: string | null;
   scoring_expectations: string | null;
   post_event_expectations: string | null;
   operations_notes: string | null;
@@ -246,6 +247,7 @@ export default async function BookingDetailPage({
         b.notes,
         prospect.id::text AS source_prospect_id,
         occurrence.hardware_event_name,
+        occurrence.crew_skipped_at::text,
         occurrence.scoring_expectations,
         occurrence.post_event_expectations,
         occurrence.notes AS operations_notes,
@@ -629,6 +631,7 @@ export default async function BookingDetailPage({
       scoringSummary: race.scoringSummary,
     })),
     crewCount: crew.rows.length,
+    crewSkipped: Boolean(booking.crew_skipped_at),
     hardwareEventName: booking.hardware_event_name,
     coursePointCount: coursePoints.rows.length,
     prepItems: prepItems.rows,
@@ -1079,7 +1082,7 @@ export default async function BookingDetailPage({
             done={isDone("crew")}
             summary={crew.rows.length
               ? crew.rows.map((member) => member.crew_name).join(", ")
-              : "Nobody assigned"}
+              : booking.crew_skipped_at ? "Not needed for this race" : "Nobody assigned"}
           >
             <CrewAssignmentPanel
               bookingId={booking.id}
@@ -1098,6 +1101,7 @@ export default async function BookingDetailPage({
               }))}
               emailTemplates={asTemplateSummaries(emailTemplates)}
               emailSignatures={asSignatureSummaries(emailSignatures)}
+              crewSkipped={Boolean(booking.crew_skipped_at)}
               people={crewPeople.rows.map((person) => ({
                 id: person.id,
                 displayName: person.display_name,
@@ -1234,6 +1238,7 @@ export default async function BookingDetailPage({
             <ActivityAndTasksFeed
               taskCount={tasks.rows.length}
               activityCount={feedActivityCount}
+              collapsible
             >
               {feed.map((item) => {
                 if (item.kind === "task") {
