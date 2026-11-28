@@ -128,7 +128,8 @@ export function CatalogEventOverview({
   listing: CatalogOverviewFields;
   tags: CatalogTagRow[];
   offerings: CatalogOfferingRow[];
-  variant?: "standalone" | "embedded";
+  /** standalone: own card · embedded: section inside a card · nested: body only (parent supplies heading). */
+  variant?: "standalone" | "embedded" | "nested";
   resync?: { bookingId: string; occurrenceId: string };
   uncouple?: { bookingId?: string; prospectId?: string };
   collapsible?: boolean;
@@ -182,6 +183,8 @@ export function CatalogEventOverview({
           </div>
           <ListingActions runVibesUrl={runVibesUrl} resync={resync} uncouple={uncouple} />
         </div>
+      ) : variant === "nested" ? (
+        <ListingActions runVibesUrl={runVibesUrl} resync={resync} uncouple={uncouple} />
       ) : (
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -287,6 +290,10 @@ export function CatalogEventOverview({
 
   if (variant === "embedded") {
     return <div className="mt-5 border-t border-slate-200 pt-5">{body}</div>;
+  }
+
+  if (variant === "nested") {
+    return <div>{body}</div>;
   }
 
   if (collapsible) {

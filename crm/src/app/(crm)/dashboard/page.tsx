@@ -275,7 +275,7 @@ export default async function DashboardPage({
                 AND ($4::uuid[] IS NULL OR booking.direct_client_organization_id = ANY($4::uuid[]))
             ), 0)::text AS paid_total,
             COALESCE(SUM(COALESCE(
-              booking.actual_revenue, booking.expected_revenue
+              NULLIF(booking.amount_paid, 0), booking.expected_revenue
             )) FILTER (
               WHERE stage.key IN ('completed', 'paid')
                 AND ($4::uuid[] IS NULL OR booking.direct_client_organization_id = ANY($4::uuid[]))

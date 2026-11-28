@@ -394,3 +394,29 @@ export function serializeRaceScoring(scoring: RaceScoring): RaceScoring {
     notes,
   };
 }
+
+/**
+ * One-line summary for a collapsed race row, e.g.
+ * "Overall, Masters · 13 age groups · top 3". Empty string when nothing is set.
+ */
+export function summarizeRaceScoring(scoring: RaceScoring): string {
+  const titles = [
+    ...new Set(scoring.awards.map((award) => award.title.trim()).filter(Boolean)),
+  ];
+  const bands = scoring.ageGroups.filter((band) => !isContactTimerBand(band));
+  const ranges = new Set(bands.map((band) => `${band.minAge ?? ""}-${band.maxAge ?? ""}`));
+  const depths = [
+    ...new Set(
+      bands
+        .map((band) => band.awardDepth)
+        .filter((depth): depth is number => depth != null && depth > 0),
+    ),
+  ];
+  const parts: string[] = [];
+  if (titles.length) parts.push(titles.join(", "));
+  if (ranges.size) {
+    parts.push(`${ranges.size} age ${ranges.size === 1 ? "group" : "groups"}`);
+    if (depths.length === 1) parts.push(`top ${depths[0]}`);
+  }
+  return parts.join(" · ");
+}

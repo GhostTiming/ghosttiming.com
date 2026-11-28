@@ -46,7 +46,6 @@ type BookingRow = {
   stage_name: string;
   timer_location: "on_site" | "remote" | null;
   expected_revenue: string | null;
-  actual_revenue: string | null;
   amount_paid: string | null;
   payment_at: string | null;
   catalog_race_listing_id: string | null;
@@ -64,6 +63,11 @@ type BookingParams = {
   sort?: string | string[];
   direction?: string | string[];
 };
+
+/** Paid amount once money has come in, otherwise the expected amount. */
+function bookingAmount(booking: { expected_revenue: string | null; amount_paid: string | null }) {
+  return Number(booking.amount_paid ?? 0) > 0 ? booking.amount_paid : booking.expected_revenue;
+}
 
 function money(value: string | null) {
   if (value === null) return "—";
@@ -121,7 +125,8 @@ export default async function BookingsPage({
     client: "lower(client.name)",
     stage: "lower(stage.name)",
     expected: "b.expected_revenue",
-    actual: "b.actual_revenue",
+    paid: "b.amount_paid",
+    actual: "b.amount_paid",
     payment: "b.payment_at",
   };
   const sort = sortExpressions[current.sort ?? ""] ? current.sort! : "date";
@@ -146,7 +151,6 @@ export default async function BookingsPage({
         stage.name AS stage_name,
         occurrence.timer_location,
         b.expected_revenue::text,
-        b.actual_revenue::text,
         b.amount_paid::text,
         b.payment_at::text,
         event.catalog_race_listing_id,
@@ -520,7 +524,7 @@ export default async function BookingsPage({
                         <p className="mt-1 text-sm text-slate-600">{booking.direct_client}</p>
                         {showFinancials ? (
                           <p className="mt-3 text-sm font-medium">
-                            {money(booking.actual_revenue ?? booking.expected_revenue)}
+                            {money(bookingAmount(booking))}
                           </p>
                         ) : null}
                       </span>
@@ -565,7 +569,7 @@ export default async function BookingsPage({
                       </span>
                       {showFinancials ? (
                         <span className="mt-2 block text-sm font-medium">
-                          {money(booking.actual_revenue ?? booking.expected_revenue)}
+                          {money(bookingAmount(booking))}
                           {" · "}
                           {booking.payment_at ? "Paid" : "Unpaid"}
                         </span>
@@ -603,7 +607,7 @@ export default async function BookingsPage({
                 {showFinancials ? (
                   <>
                 <th className="px-4 py-3">{column("Expected", "expected")}</th>
-                <th className="px-4 py-3">{column("Actual", "actual")}</th>
+                <th className="px-4 py-3">{column("Paid", "paid")}</th>
                 <th className="px-4 py-3">
                   {column("Payment", "payment", paymentFilter, "right")}
                 </th>
@@ -647,7 +651,7 @@ export default async function BookingsPage({
                   {showFinancials ? (
                     <>
                   <td className="px-4 py-3">{money(booking.expected_revenue)}</td>
-                  <td className="px-4 py-3">{money(booking.actual_revenue)}</td>
+                  <td className="px-4 py-3">{money(booking.amount_paid)}</td>
                   <td className="px-4 py-3">
                     <span className="inline-flex items-center gap-2">
                       <WalletCards className="size-4 text-slate-400" />

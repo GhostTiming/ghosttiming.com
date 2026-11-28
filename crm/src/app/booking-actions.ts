@@ -534,7 +534,6 @@ export async function updateBookingFinancialsAction(formData: FormData) {
   }
   const values = {
     expected: money.parse(formData.get("expectedRevenue") || undefined),
-    actual: money.parse(formData.get("actualRevenue") || undefined),
     paid: money.parse(formData.get("amountPaid") || undefined),
     notes: z.string().trim().max(20_000).parse(formData.get("notes") || ""),
     completedAt: z.string().optional().parse(formData.get("completedAt") || undefined),
@@ -548,12 +547,11 @@ export async function updateBookingFinancialsAction(formData: FormData) {
       `
         UPDATE crm.bookings
         SET expected_revenue = $2::numeric,
-            actual_revenue = $3::numeric,
-            amount_paid = COALESCE($4::numeric, 0),
-            notes = NULLIF($5, ''),
-            completed_at = $6::timestamp AT TIME ZONE 'America/New_York',
-            payment_due_at = $7::timestamp AT TIME ZONE 'America/New_York',
-            payment_at = $8::timestamp AT TIME ZONE 'America/New_York',
+            amount_paid = COALESCE($3::numeric, 0),
+            notes = NULLIF($4, ''),
+            completed_at = $5::timestamp AT TIME ZONE 'America/New_York',
+            payment_due_at = $6::timestamp AT TIME ZONE 'America/New_York',
+            payment_at = $7::timestamp AT TIME ZONE 'America/New_York',
             updated_at = now()
         WHERE id = $1::uuid
         RETURNING id
@@ -561,7 +559,6 @@ export async function updateBookingFinancialsAction(formData: FormData) {
       [
         bookingId,
         values.expected ?? null,
-        values.actual ?? null,
         values.paid,
         values.notes,
         values.completedAt ?? null,

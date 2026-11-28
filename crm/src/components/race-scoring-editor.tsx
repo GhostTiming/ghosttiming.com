@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { CollapsibleCard } from "@/components/collapsible-card";
 import {
   buildAgeBandSeries,
@@ -100,10 +100,13 @@ export function RaceScoringEditor({
   scoring,
   legacyAgeGroups,
   legacyAwards,
+  flat = false,
 }: {
   scoring?: unknown;
   legacyAgeGroups?: string | null;
   legacyAwards?: string | null;
+  /** Show the editor directly (no extra collapsible) when it already sits inside a race row. */
+  flat?: boolean;
 }) {
   const initial = useMemo(
     () =>
@@ -159,7 +162,7 @@ export function RaceScoringEditor({
       <input type="hidden" name="awardRules" value={JSON.stringify(payload.awards)} />
       <input type="hidden" name="scoringNotes" value={payload.notes ?? ""} />
 
-      <CollapsibleCard nested title="Awards and age groups" defaultOpen={hasContent}>
+      <ScoringFrame flat={flat} defaultOpen={hasContent}>
         <div className="space-y-5">
           <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -428,7 +431,31 @@ export function RaceScoringEditor({
             />
           </label>
         </div>
+      </ScoringFrame>
+    </div>
+  );
+}
+
+function ScoringFrame({
+  flat,
+  defaultOpen,
+  children,
+}: {
+  flat: boolean;
+  defaultOpen: boolean;
+  children: ReactNode;
+}) {
+  if (!flat) {
+    return (
+      <CollapsibleCard nested title="Awards and age groups" defaultOpen={defaultOpen}>
+        {children}
       </CollapsibleCard>
+    );
+  }
+  return (
+    <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
+      <h4 className="mb-4 text-sm font-bold text-slate-950">Awards and age groups</h4>
+      {children}
     </div>
   );
 }
