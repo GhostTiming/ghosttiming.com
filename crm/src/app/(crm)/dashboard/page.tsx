@@ -1,23 +1,19 @@
 import {
   CalendarClock,
-  ChartNoAxesColumnIncreasing,
   CheckCircle2,
-  CircleDollarSign,
   ClockAlert,
   Search,
-  Target,
 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { getPool } from "@/db";
-import { bookingOrgScopeParam, financialOrgScopeParam } from "@/lib/auth/access";
+import { BusinessDashboard } from "@/components/dashboard/business-dashboard";
 import { getAccessContext } from "@/lib/auth/server";
 import {
   resolveDashboardPeriod,
   type DashboardPeriod,
 } from "@/lib/crm/dashboard-period";
 import { formatTaskHeadline } from "@/lib/crm/domain";
-import { TABLE_SCROLL } from "@/lib/crm/layout";
 
 function Metric({
   label,
@@ -37,13 +33,6 @@ function Metric({
       <p className="mt-2 text-2xl font-bold text-slate-950 sm:text-3xl">{value}</p>
     </div>
   );
-}
-
-function formatMoney(value: string | number) {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(Number(value));
 }
 
 function PeriodControls({ period }: { period: DashboardPeriod }) {
@@ -92,70 +81,6 @@ function PeriodControls({ period }: { period: DashboardPeriod }) {
   );
 }
 
-type MonthlyBooking = {
-  month: string;
-  label: string;
-  race_count: number;
-  expected_income: string;
-};
-
-function MonthlyBookingChart({ months }: { months: MonthlyBooking[] }) {
-  const maximum = Math.max(
-    1,
-    ...months.map((month) => Number(month.expected_income)),
-  );
-  return (
-    <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
-      <div className="border-b border-slate-100 px-5 py-4">
-        <h3 className="flex items-center gap-2 font-bold">
-          <ChartNoAxesColumnIncreasing className="size-5 text-cyan-700" />
-          Races and expected income by month
-        </h3>
-        <p className="mt-1 text-sm text-slate-500">
-          Expected income uses each booked event&apos;s Expected value.
-        </p>
-      </div>
-      {months.length ? (
-        <div className={`${TABLE_SCROLL} p-5`}>
-          <div className="flex min-w-max items-end gap-3">
-            {months.map((month) => {
-              const income = Number(month.expected_income);
-              const height = Math.max(8, Math.round((income / maximum) * 128));
-              return (
-                <div
-                  key={month.month}
-                  className="flex w-24 flex-col items-center"
-                  aria-label={`${month.label}: ${month.race_count} races, ${formatMoney(income)} expected`}
-                >
-                  <p className="text-xs font-bold text-slate-700">
-                    {formatMoney(income)}
-                  </p>
-                  <p className="mb-2 text-xs text-slate-500">
-                    {month.race_count} {month.race_count === 1 ? "race" : "races"}
-                  </p>
-                  <div className="flex h-32 items-end">
-                    <div
-                      className="w-12 rounded-t-md bg-gradient-to-t from-cyan-700 to-cyan-400"
-                      style={{ height }}
-                    />
-                  </div>
-                  <p className="mt-2 text-center text-xs font-medium text-slate-600">
-                    {month.label}
-                  </p>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      ) : (
-        <p className="p-6 text-sm text-slate-500">
-          No booked events in this period.
-        </p>
-      )}
-    </section>
-  );
-}
-
 export default async function DashboardPage({
   searchParams,
 }: {
@@ -163,11 +88,22 @@ export default async function DashboardPage({
     period?: string | string[];
     from?: string | string[];
     to?: string | string[];
+    year?: string | string[];
   }>;
 }) {
   const access = await getAccessContext();
   const user = access.user;
-  const period = resolveDashboardPeriod(await searchParams);
+  const params = await searchParams;
+  if (access.canAccessOperations) {
+    const yearParam = Number(Array.isArray(params.year) ? params.year[0] : params.year);
+    return (
+      <BusinessDashboard
+        access={access}
+        requestedYear={Number.isInteger(yearParam) ? yearParam : null}
+      />
+    );
+  }
+  const period = resolveDashboardPeriod(params);
   const periodParameters = [period.startDate, period.endExclusive];
   const prospectMetrics = await getPool().query<{
     active: number;
@@ -230,221 +166,6 @@ export default async function DashboardPage({
     periodParameters,
   );
   const prospect = prospectMetrics.rows[0];
-
-  if (access.canAccessOperations) {
-    const orgScope = bookingOrgScopeParam(access);
-    const financialScope = financialOrgScopeParam(access);
-    const operationsParams = [...periodParameters, orgScope];
-    const financialParams = [...periodParameters, orgScope, financialScope];
-    const [operations, upcoming, monthly] = await Promise.all([
-      getPool().query<{
-        upcoming: number;
-        needs_prep: number;
-        awaiting_decision: number;
-        completed_unpaid: number;
-        booked_revenue: string;
-        paid_total: string;
-        completed_total: string;
-        closed_lost: number;
-      }>(
-        `
-          SELECT
-            COUNT(*) FILTER (
-              WHERE occurrence.race_date >= now()
-                AND stage.key NOT IN ('paid', 'closed_lost')
-            )::integer AS upcoming,
-            COUNT(*) FILTER (
-              WHERE occurrence.race_date BETWEEN now() AND now() + interval '14 days'
-                AND stage.key NOT IN ('ready', 'completed', 'paid', 'closed_lost')
-                AND EXISTS (
-                  SELECT 1 FROM crm.booking_prep_items prep
-                  WHERE prep.booking_id = booking.id AND prep.status = 'pending'
-                )
-            )::integer AS needs_prep,
-            COUNT(*) FILTER (WHERE stage.key = 'awaiting_decision')::integer
-              AS awaiting_decision,
-            COUNT(*) FILTER (
-              WHERE stage.key = 'completed' AND booking.payment_at IS NULL
-            )::integer AS completed_unpaid,
-            COALESCE(SUM(booking.expected_revenue) FILTER (
-              WHERE stage.key IN ('confirmed', 'pre_event_prep', 'ready')
-                AND ($4::uuid[] IS NULL OR booking.direct_client_organization_id = ANY($4::uuid[]))
-            ), 0)::text AS booked_revenue,
-            COALESCE(SUM(booking.amount_paid) FILTER (
-              WHERE booking.payment_at IS NOT NULL
-                AND ($4::uuid[] IS NULL OR booking.direct_client_organization_id = ANY($4::uuid[]))
-            ), 0)::text AS paid_total,
-            COALESCE(SUM(COALESCE(
-              NULLIF(booking.amount_paid, 0), booking.expected_revenue
-            )) FILTER (
-              WHERE stage.key IN ('completed', 'paid')
-                AND ($4::uuid[] IS NULL OR booking.direct_client_organization_id = ANY($4::uuid[]))
-            ), 0)::text AS completed_total,
-            COUNT(*) FILTER (WHERE stage.key = 'closed_lost')::integer
-              AS closed_lost
-          FROM crm.bookings booking
-          JOIN crm.event_occurrences occurrence
-            ON occurrence.id = booking.occurrence_id
-          JOIN crm.pipeline_stages stage ON stage.id = booking.stage_id
-          WHERE booking.archived_at IS NULL
-          AND (
-            $1::date IS NULL OR occurrence.race_date >=
-              $1::date::timestamp AT TIME ZONE 'America/New_York'
-          )
-          AND (
-            $2::date IS NULL OR occurrence.race_date <
-              $2::date::timestamp AT TIME ZONE 'America/New_York'
-          )
-          AND ($3::uuid[] IS NULL OR booking.direct_client_organization_id = ANY($3::uuid[]))
-        `,
-        financialParams,
-      ),
-      getPool().query<{
-        id: string;
-        event_name: string;
-        race_date: string | null;
-        stage_name: string;
-        client_name: string;
-        pending_prep: number;
-      }>(
-        `
-          SELECT booking.id::text, event.name AS event_name,
-            occurrence.race_date::text, stage.name AS stage_name,
-            client.name AS client_name,
-            COUNT(prep.id) FILTER (WHERE prep.status = 'pending')::integer
-              AS pending_prep
-          FROM crm.bookings booking
-          JOIN crm.event_occurrences occurrence
-            ON occurrence.id = booking.occurrence_id
-          JOIN crm.events event ON event.id = occurrence.event_id
-          JOIN crm.organizations client
-            ON client.id = booking.direct_client_organization_id
-          JOIN crm.pipeline_stages stage ON stage.id = booking.stage_id
-          LEFT JOIN crm.booking_prep_items prep ON prep.booking_id = booking.id
-          WHERE booking.archived_at IS NULL
-            AND occurrence.race_date >= now()
-            AND stage.key NOT IN ('paid', 'closed_lost')
-            AND (
-              $1::date IS NULL OR occurrence.race_date >=
-                $1::date::timestamp AT TIME ZONE 'America/New_York'
-            )
-            AND (
-              $2::date IS NULL OR occurrence.race_date <
-                $2::date::timestamp AT TIME ZONE 'America/New_York'
-            )
-            AND ($3::uuid[] IS NULL OR booking.direct_client_organization_id = ANY($3::uuid[]))
-          GROUP BY booking.id, event.id, occurrence.id, stage.id, client.id
-          ORDER BY occurrence.race_date
-          LIMIT 8
-        `,
-        operationsParams,
-      ),
-      getPool().query<MonthlyBooking>(
-        `
-          SELECT
-            to_char(date_trunc('month', occurrence.race_date), 'YYYY-MM') AS month,
-            to_char(date_trunc('month', occurrence.race_date), 'Mon YYYY') AS label,
-            COUNT(*)::integer AS race_count,
-            COALESCE(SUM(booking.expected_revenue), 0)::text AS expected_income
-          FROM crm.bookings booking
-          JOIN crm.event_occurrences occurrence
-            ON occurrence.id = booking.occurrence_id
-          JOIN crm.pipeline_stages stage ON stage.id = booking.stage_id
-          WHERE booking.archived_at IS NULL
-          AND stage.key IN (
-            'confirmed', 'pre_event_prep', 'ready', 'completed', 'paid'
-          )
-          AND (
-            $1::date IS NULL OR occurrence.race_date >=
-              $1::date::timestamp AT TIME ZONE 'America/New_York'
-          )
-          AND (
-            $2::date IS NULL OR occurrence.race_date <
-              $2::date::timestamp AT TIME ZONE 'America/New_York'
-          )
-          AND ($3::uuid[] IS NULL OR booking.direct_client_organization_id = ANY($3::uuid[]))
-          AND ($4::uuid[] IS NULL OR booking.direct_client_organization_id = ANY($4::uuid[]))
-          GROUP BY date_trunc('month', occurrence.race_date)
-          ORDER BY date_trunc('month', occurrence.race_date)
-        `,
-        financialParams,
-      ),
-    ]);
-    const ops = operations.rows[0];
-
-    return (
-      <div className="space-y-8">
-        <header>
-          <p className="text-sm font-semibold uppercase tracking-wider text-cyan-700">
-            Welcome back, {user.name.split(" ")[0]}
-          </p>
-          <h1 className="text-2xl font-bold text-slate-950 sm:text-3xl">Dashboard</h1>
-          <p className="mt-1 text-slate-600">
-            What needs attention across operations and prospecting.
-          </p>
-        </header>
-        <PeriodControls period={period} />
-
-        <section className="space-y-4">
-          <div>
-            <h2 className="text-xl font-bold text-slate-950">Operations</h2>
-            <p className="text-sm text-slate-500">Booked work and payment status</p>
-          </div>
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            <Metric label="Upcoming events" value={ops.upcoming} icon={<CalendarClock className="size-5" />} />
-            <Metric label="Next 14 days needing prep" value={ops.needs_prep} icon={<ClockAlert className="size-5" />} />
-            <Metric label="Awaiting decision" value={ops.awaiting_decision} icon={<Target className="size-5" />} />
-            {access.canViewAnyFinancials ? (
-              <>
-            <Metric label="Completed, unpaid" value={ops.completed_unpaid} icon={<CircleDollarSign className="size-5" />} />
-            <Metric label="Booked revenue" value={formatMoney(ops.booked_revenue)} icon={<CircleDollarSign className="size-5" />} />
-            <Metric label="Completed revenue" value={formatMoney(ops.completed_total)} icon={<CheckCircle2 className="size-5" />} />
-            <Metric label="Total paid" value={formatMoney(ops.paid_total)} icon={<CircleDollarSign className="size-5" />} />
-              </>
-            ) : null}
-            <Metric label="Closed Lost" value={ops.closed_lost} icon={<Target className="size-5" />} />
-          </div>
-          {access.canViewAnyFinancials ? <MonthlyBookingChart months={monthly.rows} /> : null}
-          <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
-              <h3 className="font-bold">Upcoming booked events</h3>
-              <Link href="/bookings" className="text-sm font-semibold text-cyan-700">View all</Link>
-            </div>
-            <div className="divide-y divide-slate-100">
-              {upcoming.rows.map((booking) => (
-                <Link key={booking.id} href={`/bookings/${booking.id}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 hover:bg-slate-50">
-                  <div><p className="font-semibold">{booking.event_name}</p><p className="text-sm text-slate-500">{booking.client_name}</p></div>
-                  <div className="text-right text-sm"><p>{booking.stage_name}</p><p className={booking.pending_prep ? "text-amber-700" : "text-slate-500"}>{booking.pending_prep} prep items pending</p></div>
-                </Link>
-              ))}
-              {!upcoming.rows.length ? <p className="p-6 text-sm text-slate-500">No upcoming bookings yet.</p> : null}
-            </div>
-          </div>
-        </section>
-
-        {access.canAccessProspecting ? (
-        <section className="space-y-4 border-t border-slate-300 pt-8">
-          <div>
-            <h2 className="text-xl font-bold text-slate-950">Prospecting</h2>
-            <p className="text-sm text-slate-500">Current lead pipeline</p>
-          </div>
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            <Metric label="Active prospects" value={prospect.active} icon={<Search className="size-5" />} />
-            <Metric label="Untouched" value={prospect.untouched} icon={<ClockAlert className="size-5" />} />
-            <Metric label="Contacted" value={prospect.contacted} icon={<CheckCircle2 className="size-5" />} />
-            <Metric label="Contacting" value={prospect.contacting} icon={<Target className="size-5" />} />
-            <Metric label="Scoping" value={prospect.scoping} icon={<Target className="size-5" />} />
-            <Metric label="Meetings set" value={prospect.meetings_set} icon={<CalendarClock className="size-5" />} />
-            <Metric label="Converted" value={prospect.converted} icon={<CheckCircle2 className="size-5" />} />
-            <Metric label="Closed Lost" value={prospect.closed_lost} icon={<Target className="size-5" />} />
-            <Metric label="Disqualified" value={prospect.disqualified} icon={<Target className="size-5" />} />
-            <Metric label="Unqualified" value={prospect.unqualified} icon={<Target className="size-5" />} />
-          </div>
-        </section>
-        ) : null}
-      </div>
-    );
-  }
 
   const [taskMetrics, tasks, pipeline] = await Promise.all([
     getPool().query<{

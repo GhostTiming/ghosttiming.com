@@ -544,7 +544,7 @@ export async function deleteCoursePointAction(formData: FormData) {
 }
 
 export async function addCrewAssignmentAction(formData: FormData) {
-  await requireOperator(formData);
+  const { user } = await requireOperator(formData);
   const input = z
     .object({
       bookingId: uuid,
@@ -600,20 +600,53 @@ export async function addCrewAssignmentAction(formData: FormData) {
   if (!inserted.rowCount) {
     throw new Error("Crew contact must be an active person tagged to this client.");
   }
-  await clearCrewSkip(getPool(), input.occurrenceId);
+  await clearCrewSkip(getPool(), input.occurrenceId, user.id);
   refreshBooking(input.bookingId);
 }
 
-/** Adding crew means crew is needed after all, so drop any "skip crew" mark. */
-async function clearCrewSkip(
-  db: { query: (sql: string, params: unknown[]) => Promise<unknown> },
+/** Note left on the crew-email prep item when Skip marks it not needed. */
+const CREW_SKIP_PREP_NOTE = "No crew needed";
+
+type Queryable = { query: (sql: string, params: unknown[]) => Promise<unknown> };
+
+/**
+ * Skipping crew also means no crew email: mark that prep item not needed.
+ * Undoing (or adding crew) puts it back to pending, but only if Skip set it.
+ */
+async function syncCrewEmailPrepItem(
+  db: Queryable,
   occurrenceId: string,
+  skipped: boolean,
+  userId: string | null,
 ) {
+  await db.query(
+    `
+      UPDATE crm.booking_prep_items prep
+      SET status = (CASE WHEN $2::boolean THEN 'not_applicable' ELSE 'pending' END)::crm.prep_item_status,
+          notes = CASE WHEN $2::boolean THEN $3 ELSE NULL END,
+          updated_by_user_id = COALESCE($4::uuid, prep.updated_by_user_id),
+          updated_at = now()
+      FROM crm.bookings booking
+      WHERE booking.occurrence_id = $1::uuid
+        AND prep.booking_id = booking.id
+        AND prep.key = 'crew_email_sent'
+        AND (
+          ($2::boolean AND prep.status = 'pending')
+          OR (NOT $2::boolean AND prep.status = 'not_applicable' AND prep.notes = $3)
+        )
+    `,
+    [occurrenceId, skipped, CREW_SKIP_PREP_NOTE, userId],
+  );
+}
+
+/** Adding crew means crew is needed after all, so drop any "skip crew" mark. */
+async function clearCrewSkip(db: Queryable, occurrenceId: string, userId: string | null = null) {
   await db.query(
     `UPDATE crm.event_occurrences SET crew_skipped_at = NULL
      WHERE id = $1::uuid AND crew_skipped_at IS NOT NULL`,
     [occurrenceId],
   );
+  await syncCrewEmailPrepItem(db, occurrenceId, false, userId);
 }
 
 /** Mark a booking as needing no crew (skip = "1"), or undo that (skip = "0"). */
@@ -643,8 +676,11 @@ export async function setCrewSkippedAction(formData: FormData) {
       [input.bookingId, input.occurrenceId, input.skip],
     );
     if (!changed.rowCount) throw new Error("Booking occurrence not found.");
+    await syncCrewEmailPrepItem(client, input.occurrenceId, input.skip === "1", user.id);
     await appendAuditActivity(client, { bookingId: input.bookingId }, user,
-      input.skip === "1" ? "Crew marked as not needed" : "Crew needed again");
+      input.skip === "1"
+        ? "Crew marked as not needed (crew email not needed)"
+        : "Crew needed again");
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");
@@ -704,7 +740,7 @@ export async function createCrewMemberAction(formData: FormData) {
       `,
       [input.occurrenceId, personId, input.role ?? null],
     );
-    await clearCrewSkip(client, input.occurrenceId);
+    await clearCrewSkip(client, input.occurrenceId, user.id);
     await appendAuditActivity(client, { bookingId: input.bookingId }, user,
       `Crew member added: ${displayName}`);
     await client.query("COMMIT");
