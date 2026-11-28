@@ -526,18 +526,24 @@ export default async function BookingsPage({
                                     booking.timer_location === "remote" ? "Remote" : booking.location || null,
                                   ].filter(Boolean).join(" · ")}
                                   {relative ? (
-                                    <span className={`ml-1.5 font-semibold ${relative === "Today" || relative === "Tomorrow" ? "text-cyan-700" : "text-slate-600"}`}>
+                                    <span className={`ml-1.5 hidden font-semibold sm:inline ${relative === "Today" || relative === "Tomorrow" ? "text-cyan-700" : "text-slate-600"}`}>
                                       · {relative}
                                     </span>
                                   ) : null}
                                 </span>
                               </span>
                             </ListRowLink>
-                            <div className="mt-1 flex flex-wrap items-center gap-2 sm:hidden">
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 sm:hidden">
                               <StagePill stageKey={booking.stage_key} name={booking.stage_name} />
+                              {relative ? (
+                                <span className={`text-xs font-semibold ${relative === "Today" || relative === "Tomorrow" ? "text-cyan-700" : "text-slate-600"}`}>
+                                  {relative}
+                                </span>
+                              ) : null}
                               {showFinancials ? (
                                 <span className="text-sm tabular-nums text-slate-700">
-                                  {money(bookingAmount(booking))} <span className={`text-xs ${status.tone}`}>{status.label}</span>
+                                  {money(bookingAmount(booking))}
+                                  {status.label !== "Not invoiced" ? <span className={`ml-1 text-xs ${status.tone}`}>{status.label}</span> : null}
                                 </span>
                               ) : null}
                             </div>
