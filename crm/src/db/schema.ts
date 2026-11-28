@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  customType,
   date,
   index,
   integer,
@@ -1299,6 +1300,49 @@ export const googleTaskCalendarLinks = crm.table(
     index("google_task_calendar_links_status_idx").on(table.syncStatus),
   ],
 );
+
+const bytea = customType<{ data: Buffer }>({
+  dataType: () => "bytea",
+});
+
+/** Out-of-pocket costs on a booking (gas, tolls…) with an optional receipt. */
+export const bookingExpenses = crm.table(
+  "booking_expenses",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    category: text("category").notNull().default("other"),
+    description: text("description"),
+    amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+    spentOn: date("spent_on"),
+    receipt: bytea("receipt"),
+    receiptMime: text("receipt_mime"),
+    receiptName: text("receipt_name"),
+    receiptSize: integer("receipt_size"),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("booking_expenses_booking_idx").on(table.bookingId, table.spentOn)],
+);
+
+/** Per-user saved list filters; one per page may be the default. */
+export const savedViews = crm.table("saved_views", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  page: text("page").notNull(),
+  name: text("name").notNull(),
+  query: text("query").notNull(),
+  isDefault: boolean("is_default").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 export type CrmUser = typeof users.$inferSelect;
 export type UserOrganizationMembership =

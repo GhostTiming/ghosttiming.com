@@ -1,0 +1,321 @@
+"use client";
+
+import { Camera, FileText, Paperclip, Plus, Trash2 } from "lucide-react";
+import { useRef, useState } from "react";
+import {
+  addBookingExpenseAction,
+  attachExpenseReceiptAction,
+  deleteBookingExpenseAction,
+} from "@/app/expense-actions";
+import { PendingSubmitButton } from "@/components/pending-submit-button";
+import {
+  EXPENSE_CATEGORIES,
+  RECEIPT_MAX_BYTES,
+  expenseCategoryLabel,
+  type ExpenseCategory,
+} from "@/lib/crm/booking-expenses";
+
+export type BookingExpense = {
+  id: string;
+  category: string;
+  description: string | null;
+  amount: string;
+  spentOn: string | null;
+  hasReceipt: boolean;
+  receiptMime: string | null;
+};
+
+function money(value: number) {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(value);
+}
+
+function shortDay(isoDay: string) {
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" })
+    .format(new Date(`${isoDay}T12:00:00Z`));
+}
+
+/**
+ * Shrink a phone photo to ~1600px JPEG before upload so it stays well under
+ * the upload limit. PDFs and anything the browser can't decode go as-is.
+ */
+async function prepareReceipt(file: File): Promise<File> {
+  if (!file.type.startsWith("image/") || file.type === "image/gif") return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/jpeg", 0.82),
+    );
+    if (!blob || blob.size >= file.size) return file;
+    const name = file.name.replace(/\.[^.]+$/, "") || "receipt";
+    return new File([blob], `${name}.jpg`, { type: "image/jpeg" });
+  } catch {
+    return file;
+  }
+}
+
+async function withPreparedReceipt(formData: FormData) {
+  const file = formData.get("receipt");
+  if (file instanceof File && file.size > 0) {
+    const prepared = await prepareReceipt(file);
+    if (prepared.size > RECEIPT_MAX_BYTES) {
+      throw new Error("That receipt is still over 4 MB. Try a smaller photo or PDF.");
+    }
+    formData.set("receipt", prepared);
+  } else {
+    formData.delete("receipt");
+  }
+  return formData;
+}
+
+function ExpenseRow({ bookingId, expense }: { bookingId: string; expense: BookingExpense }) {
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const attachForm = useRef<HTMLFormElement>(null);
+  const category = expenseCategoryLabel(expense.category);
+  const receiptUrl = `/api/bookings/${bookingId}/expenses/${expense.id}/receipt`;
+
+  return (
+    <li className="py-2">
+      <div className="flex items-start gap-2.5">
+        {expense.hasReceipt && expense.receiptMime?.startsWith("image/") ? (
+          <a href={receiptUrl} target="_blank" rel="noreferrer" className="shrink-0" title="Open receipt">
+            {/* eslint-disable-next-line @next/next/no-img-element -- private, auth-gated receipt */}
+            <img src={receiptUrl} alt="Receipt" className="size-10 rounded-md border border-slate-200 object-cover" />
+          </a>
+        ) : (
+          <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-md bg-slate-100 text-lg">
+            {category.emoji}
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="flex items-baseline justify-between gap-2">
+            <span className="truncate font-medium text-slate-900">
+              {category.label}
+              {expense.description ? <span className="font-normal text-slate-500"> · {expense.description}</span> : null}
+            </span>
+            <span className="shrink-0 font-semibold tabular-nums text-slate-950">{money(Number(expense.amount))}</span>
+          </p>
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
+            {expense.spentOn ? <span>{shortDay(expense.spentOn)}</span> : null}
+            {expense.hasReceipt ? (
+              <a href={receiptUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-cyan-700 hover:underline">
+                {expense.receiptMime === "application/pdf" ? <FileText className="size-3" /> : <Paperclip className="size-3" />}
+                Receipt
+              </a>
+            ) : (
+              <form
+                ref={attachForm}
+                action={async (formData) => {
+                  setError(null);
+                  try {
+                    const result = await attachExpenseReceiptAction(await withPreparedReceipt(formData));
+                    if (!result.ok) setError(result.message);
+                  } catch (cause) {
+                    setError(cause instanceof Error ? cause.message : "Could not attach that receipt.");
+                  }
+                }}
+              >
+                <input type="hidden" name="bookingId" value={bookingId} />
+                <input type="hidden" name="expenseId" value={expense.id} />
+                <input
+                  ref={fileInput}
+                  type="file"
+                  name="receipt"
+                  accept="image/*,application/pdf"
+                  className="sr-only"
+                  onChange={() => attachForm.current?.requestSubmit()}
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInput.current?.click()}
+                  className="inline-flex items-center gap-1 font-semibold text-slate-500 hover:text-cyan-700"
+                >
+                  <Camera className="size-3" /> Add receipt
+                </button>
+              </form>
+            )}
+            {confirming ? (
+              <form
+                action={async (formData) => {
+                  const result = await deleteBookingExpenseAction(formData);
+                  if (!result.ok) setError(result.message);
+                }}
+                className="inline-flex items-center gap-2"
+              >
+                <input type="hidden" name="bookingId" value={bookingId} />
+                <input type="hidden" name="expenseId" value={expense.id} />
+                <PendingSubmitButton className="font-semibold text-red-700" pendingLabel="Removing…">Remove it</PendingSubmitButton>
+                <button type="button" onClick={() => setConfirming(false)} className="font-semibold text-slate-500">Keep</button>
+              </form>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirming(true)}
+                aria-label="Remove expense"
+                className="inline-flex items-center text-slate-400 hover:text-red-700"
+              >
+                <Trash2 className="size-3" />
+              </button>
+            )}
+          </p>
+          {error ? <p className="mt-1 text-xs text-red-700" role="alert">{error}</p> : null}
+        </div>
+      </div>
+    </li>
+  );
+}
+
+export function BookingExpenses({
+  bookingId,
+  expenses,
+  today,
+  revenue,
+}: {
+  bookingId: string;
+  expenses: BookingExpense[];
+  today: string;
+  /** Paid (or expected) amount, to show what's left after expenses. */
+  revenue?: number | null;
+}) {
+  const [adding, setAdding] = useState(false);
+  const [category, setCategory] = useState<ExpenseCategory>("gas");
+  const [error, setError] = useState<string | null>(null);
+  const [fileName, setFileName] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const total = expenses.reduce((sum, expense) => sum + Number(expense.amount), 0);
+
+  return (
+    <div className="border-t border-slate-100 pt-4">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="text-sm font-bold text-slate-950">Expenses</h3>
+        {expenses.length ? <span className="text-sm font-semibold tabular-nums text-slate-700">{money(total)}</span> : null}
+      </div>
+      {expenses.length ? (
+        <ul className="mt-1 divide-y divide-slate-100 text-sm">
+          {expenses.map((expense) => (
+            <ExpenseRow key={expense.id} bookingId={bookingId} expense={expense} />
+          ))}
+        </ul>
+      ) : !adding ? (
+        <p className="mt-1 text-xs text-slate-500">Gas, tolls, parking… anything you spent on this race.</p>
+      ) : null}
+      {expenses.length > 0 && revenue != null && revenue > 0 ? (
+        <p className="mt-1 flex justify-between border-t border-dashed border-slate-200 pt-2 text-sm">
+          <span className="text-slate-500">Net after costs</span>
+          <span className="font-bold tabular-nums text-slate-950">{money(revenue - total)}</span>
+        </p>
+      ) : null}
+
+      {adding ? (
+        <form
+          ref={formRef}
+          className="mt-3 space-y-3 rounded-xl bg-slate-50 p-3"
+          action={async (formData) => {
+            setError(null);
+            try {
+              const result = await addBookingExpenseAction(await withPreparedReceipt(formData));
+              if (result.ok) {
+                formRef.current?.reset();
+                setFileName(null);
+                setAdding(false);
+              } else {
+                setError(result.message);
+              }
+            } catch (cause) {
+              setError(cause instanceof Error ? cause.message : "Could not save that expense.");
+            }
+          }}
+        >
+          <input type="hidden" name="bookingId" value={bookingId} />
+          <input type="hidden" name="category" value={category} />
+          <div className="flex flex-wrap gap-1" role="group" aria-label="Kind of expense">
+            {EXPENSE_CATEGORIES.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={category === option.value}
+                onClick={() => setCategory(option.value)}
+                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                  category === option.value
+                    ? "bg-cyan-700 text-white"
+                    : "bg-white text-slate-600 ring-1 ring-slate-200 hover:ring-cyan-600"
+                }`}
+              >
+                <span aria-hidden>{option.emoji}</span> {option.label}
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="text-xs font-semibold text-slate-600">
+              Amount
+              <span className="relative mt-1 block">
+                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-slate-400">$</span>
+                <input
+                  name="amount"
+                  required
+                  inputMode="decimal"
+                  autoFocus
+                  placeholder="36.23"
+                  className="w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-6 pr-2 text-sm tabular-nums"
+                />
+              </span>
+            </label>
+            <label className="text-xs font-semibold text-slate-600">
+              Date
+              <input
+                type="date"
+                name="spentOn"
+                defaultValue={today}
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm"
+              />
+            </label>
+          </div>
+          <label className="block text-xs font-semibold text-slate-600">
+            Note <span className="font-normal text-slate-400">(optional)</span>
+            <input
+              name="description"
+              maxLength={500}
+              placeholder="Shell on I-4, round trip…"
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
+            />
+          </label>
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-sm text-slate-600 hover:border-cyan-600">
+            <Camera aria-hidden className="size-4 text-slate-400" />
+            <span className="min-w-0 flex-1 truncate">{fileName ?? "Add a receipt photo or PDF"}</span>
+            <input
+              type="file"
+              name="receipt"
+              accept="image/*,application/pdf"
+              className="sr-only"
+              onChange={(event) => setFileName(event.target.files?.[0]?.name ?? null)}
+            />
+          </label>
+          {error ? <p className="text-xs text-red-700" role="alert">{error}</p> : null}
+          <div className="flex items-center gap-2">
+            <PendingSubmitButton className="rounded-lg bg-cyan-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-cyan-800" pendingLabel="Saving…">
+              Save expense
+            </PendingSubmitButton>
+            <button type="button" onClick={() => { setAdding(false); setError(null); }} className="px-2 py-1.5 text-sm font-semibold text-slate-500">
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          className="mt-2 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-semibold text-cyan-700 hover:bg-cyan-50"
+        >
+          <Plus aria-hidden className="size-3.5" /> Add expense
+        </button>
+      )}
+    </div>
+  );
+}

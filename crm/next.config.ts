@@ -1,6 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  experimental: {
+    serverActions: {
+      // Expense receipts: photos are shrunk in the browser; PDFs can be up to 4 MB.
+      bodySizeLimit: "5mb",
+    },
+  },
   images: {
     remotePatterns: [
       {

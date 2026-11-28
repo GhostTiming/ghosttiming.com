@@ -35,6 +35,8 @@ import { CatalogMatchControls } from "@/components/catalog-match-controls";
 import { CollapsibleCard } from "@/components/collapsible-card";
 import { InlineEdit } from "@/components/booking/inline-edit";
 import { SetupStep } from "@/components/booking/setup-step";
+import { BookingExpenses } from "@/components/booking/booking-expenses";
+import { easternToday } from "@/lib/crm/booking-list";
 import { ExternalHref, MailtoLink } from "@/components/crm-links";
 import { UncoupleCatalogButton } from "@/components/uncouple-catalog-button";
 import { RenewBookingDialog } from "@/components/renew-booking-dialog";
@@ -519,6 +521,23 @@ export default async function BookingDetailPage({
             AND method.normalized_value LIKE '%@%'
         `,
         [booking.source_prospect_id],
+      )
+    : { rows: [] };
+  const expenses = canViewFinancials
+    ? await getPool().query<{
+        id: string;
+        category: string;
+        description: string | null;
+        amount: string;
+        spent_on: string | null;
+        has_receipt: boolean;
+        receipt_mime: string | null;
+      }>(
+        `SELECT id::text, category, description, amount::text, spent_on::text,
+                receipt IS NOT NULL AS has_receipt, receipt_mime
+         FROM crm.booking_expenses WHERE booking_id = $1::uuid
+         ORDER BY spent_on DESC NULLS LAST, created_at DESC`,
+        [bookingId],
       )
     : { rows: [] };
   const bookingEmails = uniqueNormalizedEmails(
@@ -1367,6 +1386,22 @@ export default async function BookingDetailPage({
                   <PendingSubmitButton className="col-span-2 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 justify-self-start">Save money</PendingSubmitButton>
                 </form>
               </InlineEdit>
+              <div className="mt-4">
+                <BookingExpenses
+                  bookingId={booking.id}
+                  today={easternToday()}
+                  revenue={Number((paidAmount > 0 ? booking.amount_paid : booking.expected_revenue) ?? 0)}
+                  expenses={expenses.rows.map((expense) => ({
+                    id: expense.id,
+                    category: expense.category,
+                    description: expense.description,
+                    amount: expense.amount,
+                    spentOn: expense.spent_on,
+                    hasReceipt: expense.has_receipt,
+                    receiptMime: expense.receipt_mime,
+                  }))}
+                />
+              </div>
             </section>
           ) : null}
 

@@ -1,6 +1,9 @@
-import { CalendarDays, Columns3, List, WalletCards } from "lucide-react";
+import { Columns3, List, Plus } from "lucide-react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { BookingBulkBar } from "@/components/booking-bulk-bar";
+import { BookingListToolbar } from "@/components/bookings/booking-list-toolbar";
+import { SavedViewsBar } from "@/components/bookings/saved-views-bar";
 import { CatalogMatchControls } from "@/components/catalog-match-controls";
 import { BookingCalendarSyncControl } from "@/components/google/booking-calendar-sync-control";
 import {
@@ -9,13 +12,8 @@ import {
   DatasetHeaderCheckbox,
 } from "@/components/dataset-bulk";
 import { EventLogo } from "@/components/event-logo";
-import { FilterChipNav } from "@/components/filter-chip-nav";
 import { ListRowActions, ListRowLink } from "@/components/list-row";
-import { listRowClassName } from "@/components/list-row-class";
-import { MobileColumnFilters } from "@/components/mobile-column-filters";
 import { RefreshAllGrvButton } from "@/components/refresh-all-grv-button";
-import { TableColumnHeader } from "@/components/table-column-header";
-import type { TableFilterField } from "@/components/table-column-filter";
 import { getPool } from "@/db";
 import { ensureUpcomingDecisionBookings } from "@/lib/crm/upcoming-decision";
 import { bookingOrgScopeParam } from "@/lib/auth/access";
@@ -26,8 +24,16 @@ import {
   loadCatalogListingCandidates,
   suggestCatalogMatches,
 } from "@/lib/crm/catalog-link";
-import { DESKTOP_TABLE, MOBILE_CARDS, TABLE_SCROLL } from "@/lib/crm/layout";
-import { buildSearchHref, firstParam } from "@/lib/crm/search-params";
+import {
+  bookingListQuery,
+  builtInViews,
+  easternToday,
+  hasNoListParams,
+  parseBookingListParams,
+  relativeDayLabel,
+  resolveDateWindow,
+  type RawParams,
+} from "@/lib/crm/booking-list";
 
 export const maxDuration = 120;
 
@@ -37,6 +43,7 @@ type BookingRow = {
   event_name: string;
   logo_url: string | null;
   race_date: string | null;
+  race_day: string | null;
   city: string | null;
   state: string | null;
   location: string;
@@ -48,49 +55,103 @@ type BookingRow = {
   expected_revenue: string | null;
   amount_paid: string | null;
   payment_at: string | null;
+  payment_due_at: string | null;
+  expenses_total: string | null;
   catalog_race_listing_id: string | null;
   calendar_sync_status: string | null;
 };
 
-type BookingParams = {
-  view?: string | string[];
-  stage?: string | string[];
-  q?: string | string[];
-  client?: string | string[];
-  dateFrom?: string | string[];
-  dateTo?: string | string[];
-  payment?: string | string[];
-  sort?: string | string[];
-  direction?: string | string[];
+const STAGE_STYLES: Record<string, string> = {
+  awaiting_decision: "bg-amber-100 text-amber-900",
+  confirmed: "bg-sky-100 text-sky-900",
+  pre_event_prep: "bg-violet-100 text-violet-900",
+  ready: "bg-teal-100 text-teal-900",
+  completed: "bg-slate-200 text-slate-800",
+  paid: "bg-emerald-100 text-emerald-900",
+  closed_lost: "bg-rose-100 text-rose-900",
 };
+
+function StagePill({ stageKey, name, className = "" }: { stageKey: string; name: string; className?: string }) {
+  return (
+    <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${STAGE_STYLES[stageKey] ?? "bg-slate-100 text-slate-700"} ${className}`}>
+      {name}
+    </span>
+  );
+}
 
 /** Paid amount once money has come in, otherwise the expected amount. */
 function bookingAmount(booking: { expected_revenue: string | null; amount_paid: string | null }) {
   return Number(booking.amount_paid ?? 0) > 0 ? booking.amount_paid : booking.expected_revenue;
 }
 
-function money(value: string | null) {
-  if (value === null) return "—";
+function money(value: string | number | null, cents = false) {
+  if (value === null || value === "") return "—";
+  const amount = Number(value);
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency: "USD",
-  }).format(Number(value));
+    maximumFractionDigits: cents || amount % 1 ? 2 : 0,
+  }).format(amount);
 }
 
-function date(value: string) {
-  return new Intl.DateTimeFormat("en-US", {
-    dateStyle: "medium",
-    timeZone: "America/New_York",
-  }).format(new Date(value));
+function shortDate(value: string) {
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" })
+    .format(new Date(value));
+}
+
+function dayParts(isoDay: string) {
+  const date = new Date(`${isoDay}T12:00:00Z`);
+  return {
+    weekday: new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" }).format(date),
+    day: date.getUTCDate(),
+    month: new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" }).format(date),
+  };
+}
+
+function monthLabel(monthKey: string) {
+  return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" })
+    .format(new Date(`${monthKey}-15T12:00:00Z`));
+}
+
+function paymentStatus(booking: BookingRow, today: string) {
+  if (booking.payment_at) return { label: `Paid ${shortDate(booking.payment_at)}`, tone: "text-emerald-700" };
+  if (booking.payment_due_at) {
+    const overdue = booking.payment_due_at.slice(0, 10) < today;
+    return {
+      label: `${overdue ? "Overdue" : "Due"} ${shortDate(booking.payment_due_at)}`,
+      tone: overdue ? "text-rose-700 font-semibold" : "text-slate-500",
+    };
+  }
+  if (booking.race_day && booking.race_day < today) return { label: "Unpaid", tone: "text-amber-700" };
+  return { label: "Not invoiced", tone: "text-slate-400" };
 }
 
 export default async function BookingsPage({
   searchParams,
 }: {
-  searchParams: Promise<BookingParams>;
+  searchParams: Promise<RawParams>;
 }) {
   const access = await requireOperationsAccess();
   const orgScope = bookingOrgScopeParam(access);
+  const params = await searchParams;
+  const today = easternToday();
+
+  const savedViews = await getPool().query<{
+    id: string;
+    name: string;
+    query: string;
+    is_default: boolean;
+  }>(
+    `SELECT id::text, name, query, is_default FROM crm.saved_views
+     WHERE user_id = $1::uuid AND page = 'bookings'
+     ORDER BY lower(name)`,
+    [access.user.id],
+  );
+  const defaultView = savedViews.rows.find((view) => view.is_default);
+  if (hasNoListParams(params) && defaultView) {
+    redirect(`/bookings?${defaultView.query}`);
+  }
+
   const decisionClient = await getPool().connect();
   try {
     await decisionClient.query("BEGIN");
@@ -105,32 +166,21 @@ export default async function BookingsPage({
   } finally {
     decisionClient.release();
   }
-  const params = await searchParams;
-  const current = {
-    view: firstParam(params.view) === "kanban" ? "kanban" : "list",
-    stage: firstParam(params.stage) || "active",
-    q: firstParam(params.q),
-    client: firstParam(params.client),
-    dateFrom: firstParam(params.dateFrom),
-    dateTo: firstParam(params.dateTo),
-    payment: firstParam(params.payment) || "all",
-    sort: firstParam(params.sort),
-    direction: firstParam(params.direction) || "asc",
-  };
-  const view = current.view;
-  const stageFilter = current.stage;
+
+  const filters = parseBookingListParams(params, today);
+  const currentQuery = bookingListQuery(filters);
+  const dateWindow = resolveDateWindow(filters, today);
   const sortExpressions: Record<string, string> = {
     event: "lower(event.name)",
     date: "occurrence.race_date",
     client: "lower(client.name)",
-    stage: "lower(stage.name)",
-    expected: "b.expected_revenue",
-    paid: "b.amount_paid",
-    actual: "b.amount_paid",
-    payment: "b.payment_at",
+    stage: "stage.sort_order",
+    expected: "COALESCE(NULLIF(b.amount_paid, 0), b.expected_revenue)",
   };
-  const sort = sortExpressions[current.sort ?? ""] ? current.sort! : "date";
-  const direction = current.direction === "desc" ? "DESC" : "ASC";
+  const direction = filters.direction === "desc" ? "DESC" : "ASC";
+  const localDay =
+    "(occurrence.race_date AT TIME ZONE COALESCE(occurrence.timezone, 'America/New_York'))::date";
+
   const result = await getPool().query<BookingRow>(
     `
       SELECT
@@ -139,11 +189,12 @@ export default async function BookingsPage({
         event.name AS event_name,
         COALESCE(listing.logo_url, source_listing.logo_url) AS logo_url,
         occurrence.race_date::text,
-        COALESCE(occurrence.city_override, listing.city, source_listing.city) AS city,
-        COALESCE(occurrence.state_override, listing.state, source_listing.state) AS state,
+        to_char(${localDay}, 'YYYY-MM-DD') AS race_day,
+        COALESCE(NULLIF(occurrence.city_override, ''), listing.city, source_listing.city) AS city,
+        COALESCE(NULLIF(occurrence.state_override, ''), listing.state, source_listing.state) AS state,
         concat_ws(', ',
-          NULLIF(COALESCE(occurrence.city_override, listing.city, source_listing.city), ''),
-          NULLIF(COALESCE(occurrence.state_override, listing.state, source_listing.state), '')
+          NULLIF(COALESCE(NULLIF(occurrence.city_override, ''), listing.city, source_listing.city), ''),
+          NULLIF(COALESCE(NULLIF(occurrence.state_override, ''), listing.state, source_listing.state), '')
         ) AS location,
         client.name AS direct_client,
         client.id::text AS direct_client_id,
@@ -153,6 +204,8 @@ export default async function BookingsPage({
         b.expected_revenue::text,
         b.amount_paid::text,
         b.payment_at::text,
+        b.payment_due_at::text,
+        expenses.total::text AS expenses_total,
         event.catalog_race_listing_id,
         calendar_link.sync_status::text AS calendar_sync_status
       FROM crm.bookings b
@@ -165,6 +218,11 @@ export default async function BookingsPage({
         ON source_prospect.converted_booking_id = b.id
       LEFT JOIN catalog.race_listings source_listing
         ON source_listing.id = source_prospect.race_listing_id
+      LEFT JOIN LATERAL (
+        SELECT sum(expense.amount) AS total
+        FROM crm.booking_expenses expense
+        WHERE expense.booking_id = b.id
+      ) expenses ON true
       JOIN crm.organizations client ON client.id = b.direct_client_organization_id
       JOIN crm.pipeline_stages stage ON stage.id = b.stage_id
       WHERE (
@@ -172,510 +230,359 @@ export default async function BookingsPage({
         OR ($1::text = 'needs_listing' AND b.archived_at IS NULL
           AND event.catalog_race_listing_id IS NULL
           AND event.catalog_match_dismissed_at IS NULL)
-        OR (b.archived_at IS NULL AND $1::text <> 'needs_listing' AND (
-        $1::text = 'all'
-        OR ($1::text = 'active' AND stage.key NOT IN ('paid', 'closed_lost'))
-        OR stage.key = $1::text
+        OR (b.archived_at IS NULL AND $1::text NOT IN ('needs_listing', 'archived') AND (
+          $1::text = 'all'
+          OR ($1::text = 'active' AND stage.key NOT IN ('paid', 'closed_lost'))
+          OR stage.key = $1::text
         ))
       )
         AND ($2::text IS NULL OR event.name ILIKE '%' || $2::text || '%')
-        AND ($3::text IS NULL OR client.name ILIKE '%' || $3::text || '%')
-        AND ($4::date IS NULL OR occurrence.race_date >= $4::date)
-        AND ($5::date IS NULL OR occurrence.race_date < ($5::date + 1))
+        AND ($3::uuid IS NULL OR b.direct_client_organization_id = $3::uuid)
+        AND ($4::text IS NULL OR client.name ILIKE '%' || $4::text || '%')
         AND (
-          $6::text IS NULL OR $6::text = 'all'
-          OR ($6::text = 'paid' AND b.payment_at IS NOT NULL)
-          OR ($6::text = 'unpaid' AND b.payment_at IS NULL)
+          (occurrence.race_date IS NULL AND $7::boolean)
+          OR (
+            occurrence.race_date IS NOT NULL
+            AND ($5::date IS NULL OR ${localDay} >= $5::date)
+            AND ($6::date IS NULL OR ${localDay} <= $6::date)
+          )
         )
-        AND ($7::uuid[] IS NULL OR b.direct_client_organization_id = ANY($7::uuid[]))
-      ORDER BY ${sortExpressions[sort]} ${direction} NULLS LAST, event.name
+        AND (
+          $8::text = 'all'
+          OR ($8::text = 'paid' AND b.payment_at IS NOT NULL)
+          OR ($8::text = 'unpaid' AND b.payment_at IS NULL)
+          OR ($8::text = 'overdue' AND b.payment_at IS NULL AND b.payment_due_at < now())
+        )
+        AND ($9::uuid[] IS NULL OR b.direct_client_organization_id = ANY($9::uuid[]))
+      ORDER BY ${sortExpressions[filters.sort]} ${direction} NULLS LAST, occurrence.race_date, event.name
       LIMIT 500
     `,
     [
-      stageFilter,
-      current.q?.trim() || null,
-      current.client?.trim() || null,
-      current.dateFrom || null,
-      current.dateTo || null,
-      current.payment,
+      filters.stage,
+      filters.q,
+      filters.clientId,
+      filters.clientId ? null : filters.client,
+      dateWindow.from,
+      dateWindow.to,
+      dateWindow.includeUndated,
+      filters.payment,
       orgScope,
     ],
   );
-  const [catalogContext, stages, users] = await Promise.all([
-    stageFilter === "needs_listing"
+
+  const [catalogContext, stages, users, clients, years] = await Promise.all([
+    filters.stage === "needs_listing"
       ? loadCatalogListingCandidates(
-          asCatalogQuery((sql, params) => getPool().query(sql, params)),
+          asCatalogQuery((sql, values) => getPool().query(sql, values)),
           { names: result.rows.map((row) => row.event_name) },
         )
       : Promise.resolve(null),
     getPool().query<{ key: string; name: string }>(
-      `
-        SELECT key, name FROM crm.pipeline_stages
-        WHERE pipeline = 'booking' AND is_active = true
-        ORDER BY sort_order
-      `,
+      `SELECT key, name FROM crm.pipeline_stages
+       WHERE pipeline = 'booking' AND is_active = true
+       ORDER BY sort_order`,
     ),
     getPool().query<{ id: string; name: string }>(
       `SELECT id::text, name FROM crm.users WHERE is_active ORDER BY name`,
     ),
+    getPool().query<{ id: string; name: string }>(
+      `SELECT DISTINCT client.id::text, client.name
+       FROM crm.bookings b
+       JOIN crm.organizations client ON client.id = b.direct_client_organization_id
+       WHERE ($1::uuid[] IS NULL OR b.direct_client_organization_id = ANY($1::uuid[]))
+       ORDER BY client.name`,
+      [orgScope],
+    ),
+    getPool().query<{ year: number }>(
+      `SELECT DISTINCT extract(year FROM occurrence.race_date)::int AS year
+       FROM crm.bookings b
+       JOIN crm.event_occurrences occurrence ON occurrence.id = b.occurrence_id
+       WHERE occurrence.race_date IS NOT NULL
+         AND ($1::uuid[] IS NULL OR b.direct_client_organization_id = ANY($1::uuid[]))
+       ORDER BY year DESC`,
+      [orgScope],
+    ),
   ]);
-  const visibleStages =
-    stageFilter === "all" || stageFilter === "archived" || stageFilter === "needs_listing"
-      ? stages.rows
-      : stageFilter === "active"
-        ? stages.rows.filter((stage) => !["paid", "closed_lost"].includes(stage.key))
-        : stages.rows.filter((stage) => stage.key === stageFilter);
+
   const showFinancials = access.canViewAnyFinancials;
   const rows = result.rows.map((booking) =>
-    redactBookingFinancials(
-      booking,
-      access.canViewFinancials(booking.direct_client_id),
-    ),
+    redactBookingFinancials(booking, access.canViewFinancials(booking.direct_client_id)),
   );
-  const stageOptions = [
-    { key: "active", label: "Active" },
-    { key: "awaiting_decision", label: "1 Awaiting decision" },
-    { key: "confirmed", label: "2 Confirmed" },
-    { key: "pre_event_prep", label: "3 Pre-event prep" },
-    { key: "ready", label: "4 Ready" },
-    { key: "completed", label: "5 Completed" },
-    { key: "paid", label: "6 Paid" },
-    { key: "closed_lost", label: "Closed Lost" },
-    { key: "all", label: "All" },
-    { key: "archived", label: "Archived" },
-    { key: "needs_listing", label: "Needs listing" },
-  ];
-  const eventNameFilter: TableFilterField[] = [
-    { type: "text", name: "q", label: "Event name", placeholder: "Filter event…" },
-  ];
-  const dateFilter: TableFilterField[] = [
-    { type: "date-range", fromName: "dateFrom", toName: "dateTo" },
-  ];
-  const clientFilter: TableFilterField[] = [
-    { type: "text", name: "client", label: "Client", placeholder: "Filter client…" },
-  ];
-  const paymentFilter: TableFilterField[] = showFinancials
-    ? [
-        {
-          type: "select",
-          name: "payment",
-          label: "Payment",
-          options: [
-            { value: "all", label: "Any" },
-            { value: "paid", label: "Paid" },
-            { value: "unpaid", label: "Unpaid" },
-          ],
-        },
-      ]
-    : [];
-  const mobileFilters =
-    stageFilter === "needs_listing"
-      ? [...eventNameFilter, ...dateFilter]
-      : [...eventNameFilter, ...dateFilter, ...clientFilter, ...paymentFilter];
-  const column = (
-    label: string,
-    sortKey: string,
-    filters?: Parameters<typeof TableColumnHeader>[0]["filters"],
-    align?: "left" | "right",
-  ) => (
-    <TableColumnHeader
-      label={label}
-      pathname="/bookings"
-      params={current}
-      sortKey={sortKey}
-      currentSort={current.sort}
-      currentDirection={current.direction === "desc" ? "desc" : "asc"}
-      filters={filters}
-      align={align}
-    />
-  );
+  const builtIns = builtInViews(today);
+  const currentYear = Number(today.slice(0, 4));
+
+  const weekAhead = new Date(Date.parse(`${today}T12:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
+  const totals = {
+    booked: rows.reduce((sum, row) => sum + Number(bookingAmount(row) ?? 0), 0),
+    paid: rows.reduce((sum, row) => sum + (row.payment_at ? Number(row.amount_paid ?? 0) : 0), 0),
+    expenses: rows.reduce((sum, row) => sum + Number(row.expenses_total ?? 0), 0),
+    unpaid: rows.filter((row) => !row.payment_at && row.race_day && row.race_day < today && row.stage_key !== "closed_lost").length,
+    nextWeek: rows.filter((row) => row.race_day && row.race_day >= today && row.race_day <= weekAhead).length,
+  };
+
+  const groupByMonth = filters.sort === "date" && filters.view === "list" && filters.stage !== "needs_listing";
+  const groups: { key: string; label: string; rows: typeof rows }[] = [];
+  if (groupByMonth) {
+    for (const row of rows) {
+      const key = row.race_day ? row.race_day.slice(0, 7) : "tbd";
+      let group = groups.at(-1);
+      if (!group || group.key !== key) {
+        group = { key, label: key === "tbd" ? "Date TBD" : monthLabel(key), rows: [] };
+        groups.push(group);
+      }
+      group.rows.push(row);
+    }
+  } else {
+    groups.push({ key: "all", label: "", rows });
+  }
+
+  const viewHref = (view: "list" | "kanban") => `/bookings?${bookingListQuery({ ...filters, view })}`;
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+    <div className="mx-auto max-w-7xl space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold uppercase tracking-wider text-cyan-700">
-            Operations
-          </p>
-          <h1 className="text-2xl font-bold text-slate-950 sm:text-3xl">Bookings</h1>
-          <p className="mt-1 text-slate-600">
-            The numbered pills are the live pipeline: Awaiting decision through
-            Paid. Closed Lost is an outcome. Needs listing is the catalog review
-            queue.
+          <h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">Bookings</h1>
+          <p className="mt-0.5 text-sm text-slate-600">
+            {rows.length === 500 ? "First 500" : rows.length} {rows.length === 1 ? "booking" : "bookings"}
+            {totals.nextWeek ? ` · ${totals.nextWeek} racing in the next 7 days` : ""}
           </p>
         </div>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
-          <RefreshAllGrvButton />
-          <Link href="/bookings/new"
-            className="rounded-lg bg-cyan-700 px-4 py-2 text-center text-sm font-semibold text-white">
-            Add booking
-          </Link>
-          <div className="flex rounded-lg border border-slate-300 bg-white p-1">
-          <Link
-            href={buildSearchHref("/bookings", current, { view: "list" })}
-            className={`flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm ${view === "list" ? "bg-slate-900 text-white" : "text-slate-600"}`}
-          >
-            <List className="size-4" /> List
-          </Link>
-          <Link
-            href={buildSearchHref("/bookings", current, { view: "kanban" })}
-            className={`flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm ${view === "kanban" ? "bg-slate-900 text-white" : "text-slate-600"}`}
-          >
-            <Columns3 className="size-4" /> Kanban
-          </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-lg border border-slate-300 bg-white p-0.5">
+            <Link
+              href={viewHref("list")}
+              aria-current={filters.view === "list" ? "page" : undefined}
+              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold ${filters.view === "list" ? "bg-slate-900 text-white" : "text-slate-600"}`}
+            >
+              <List className="size-4" /> List
+            </Link>
+            <Link
+              href={viewHref("kanban")}
+              aria-current={filters.view === "kanban" ? "page" : undefined}
+              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold ${filters.view === "kanban" ? "bg-slate-900 text-white" : "text-slate-600"}`}
+            >
+              <Columns3 className="size-4" /> Board
+            </Link>
           </div>
+          <RefreshAllGrvButton />
+          <Link
+            href="/bookings/new"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800"
+          >
+            <Plus className="size-4" /> Add booking
+          </Link>
         </div>
       </header>
 
-      <FilterChipNav
-        ariaLabel="Booking stage filters"
-        value={stageFilter}
-        options={stageOptions.map(({ key, label }) => ({
-          value: key,
-          label,
-          href: buildSearchHref("/bookings", current, { stage: key }),
+      <SavedViewsBar
+        builtIns={builtIns}
+        saved={savedViews.rows.map((view) => ({
+          id: view.id,
+          name: view.name,
+          query: view.query,
+          isDefault: view.is_default,
         }))}
+        currentQuery={currentQuery}
       />
-      <MobileColumnFilters pathname="/bookings" params={current} filters={mobileFilters} />
+
+      <BookingListToolbar
+        filters={filters}
+        years={years.rows.map((row) => row.year)}
+        currentYear={currentYear}
+        clients={clients.rows}
+        stages={stages.rows}
+        showFinancials={showFinancials}
+      />
+
+      {showFinancials && rows.length && filters.stage !== "needs_listing" ? (
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 text-sm sm:grid-cols-4">
+          <div className="bg-white px-4 py-2.5">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Booked</dt>
+            <dd className="text-lg font-bold tabular-nums text-slate-950">{money(totals.booked)}</dd>
+          </div>
+          <div className="bg-white px-4 py-2.5">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Paid</dt>
+            <dd className="text-lg font-bold tabular-nums text-emerald-700">{money(totals.paid)}</dd>
+          </div>
+          <div className="bg-white px-4 py-2.5">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Expenses</dt>
+            <dd className="text-lg font-bold tabular-nums text-slate-950">{money(totals.expenses, true)}</dd>
+          </div>
+          <div className="bg-white px-4 py-2.5">
+            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Raced, unpaid</dt>
+            <dd className={`text-lg font-bold tabular-nums ${totals.unpaid ? "text-amber-700" : "text-slate-950"}`}>{totals.unpaid}</dd>
+          </div>
+        </dl>
+      ) : null}
 
       <DatasetBulkRoot>
-      <div className="space-y-3">
-      <BookingBulkBar stages={stages.rows} users={users.rows} />
-
-      {stageFilter === "needs_listing" ? (
-        <>
-        <div className={MOBILE_CARDS}>
-          <label className="flex items-center gap-2 px-1 text-sm text-slate-600">
-            <DatasetHeaderCheckbox ids={rows.map((row) => row.id)} />
-            Select all
-          </label>
-          {rows.map((booking) => {
-            const suggestions = catalogContext
-              ? suggestCatalogMatches(
-                  {
-                    name: booking.event_name,
-                    city: booking.city,
-                    state: booking.state,
-                  },
-                  catalogContext.listings,
-                  { takenIds: catalogContext.takenIds },
-                )
-              : [];
-            return (
-              <article
-                key={booking.id}
-                className="relative rounded-xl border border-slate-200 bg-white p-3 shadow-sm"
-              >
-                <div className="flex items-start gap-3">
-                  <DatasetCheckbox id={booking.id} />
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <ListRowLink className="font-semibold text-cyan-700" href={`/bookings/${booking.id}`}>
-                      <EventLogo url={booking.logo_url} name={booking.event_name} size="list" />
-                      <span>
-                        <span className="inline-flex flex-wrap items-center gap-1.5">
-                          {booking.event_name}
-                          <BookingCalendarSyncControl
-                            bookingId={booking.id}
-                            syncStatus={booking.calendar_sync_status}
-                          />
-                        </span>
-                        <span className="mt-0.5 block text-xs font-normal text-slate-500">
-                          {booking.direct_client}
-                        </span>
-                      </span>
-                    </ListRowLink>
-                    <p className="text-sm text-slate-600">
-                      {booking.race_date ? date(booking.race_date) : "TBD"}
-                      {booking.location ? ` · ${booking.location}` : ""}
-                    </p>
-                    <ListRowActions>
-                      <CatalogMatchControls
-                        bookingId={booking.id}
-                        suggestions={suggestions}
-                        returnTo="/bookings?stage=needs_listing"
-                        compact
-                      />
-                    </ListRowActions>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-          {!rows.length ? (
-            <p className="rounded-xl border border-slate-200 bg-white p-8 text-center text-slate-500">
-              Every booking is linked or marked as not in the online catalog.
-            </p>
-          ) : null}
-        </div>
-        <div className={DESKTOP_TABLE}>
-          <div className={TABLE_SCROLL}>
-          <table className="w-full min-w-[960px] text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="w-10 px-3 py-3">
-                  <DatasetHeaderCheckbox ids={rows.map((row) => row.id)} />
-                </th>
-                <th className="px-4 py-3">{column("Event", "event", eventNameFilter)}</th>
-                <th className="px-4 py-3">{column("Date", "date", dateFilter)}</th>
-                <th className="px-4 py-3">Location</th>
-                <th className="px-4 py-3">Suggested listings</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {rows.map((booking) => {
-                const suggestions = catalogContext
-                  ? suggestCatalogMatches(
-                      {
-                        name: booking.event_name,
-                        city: booking.city,
-                        state: booking.state,
-                      },
-                      catalogContext.listings,
-                      { takenIds: catalogContext.takenIds },
-                    )
-                  : [];
-                return (
-                  <tr key={booking.id} className={`${listRowClassName()} align-top`}>
-                    <td className="px-3 py-3">
-                      <DatasetCheckbox id={booking.id} />
-                    </td>
-                    <td className="px-4 py-3">
-                      <ListRowLink className="font-semibold text-cyan-700" href={`/bookings/${booking.id}`}>
-                        <EventLogo url={booking.logo_url} name={booking.event_name} size="list" />
-                        <span>
-                          <span className="inline-flex flex-wrap items-center gap-1.5">
-                            {booking.event_name}
-                            <BookingCalendarSyncControl
-                              bookingId={booking.id}
-                              syncStatus={booking.calendar_sync_status}
-                            />
-                          </span>
-                          <span className="mt-0.5 block text-xs font-normal text-slate-500">{booking.direct_client}</span>
-                        </span>
-                      </ListRowLink>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="inline-flex items-center gap-2">
-                        <CalendarDays className="size-4 text-slate-400" />
-                        {booking.race_date ? date(booking.race_date) : "TBD"}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">{booking.location || "Not set"}</td>
-                    <td className="px-4 py-3">
-                      <ListRowActions>
-                        <CatalogMatchControls
-                          bookingId={booking.id}
-                          suggestions={suggestions}
-                          returnTo="/bookings?stage=needs_listing"
-                          compact
-                        />
-                      </ListRowActions>
-                    </td>
-                  </tr>
-                );
-              })}
-              {!rows.length ? (
-                <tr>
-                  <td colSpan={5} className="px-4 py-12 text-center text-slate-500">
-                    Every booking is linked or marked as not in the online catalog.
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-          </div>
-        </div>
-        </>
-      ) : view === "kanban" ? (
         <div className="space-y-3">
-          <label className="inline-flex items-center gap-2 text-sm text-slate-600">
-            <DatasetHeaderCheckbox ids={rows.map((row) => row.id)} />
-            Select all visible cards
-          </label>
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          {visibleStages.map((stage) => (
-            <section key={stage.key} className="rounded-xl bg-slate-200/70 p-3">
-              <h2 className="mb-3 flex justify-between font-semibold text-slate-800">
-                {stage.name}
-                <span>{rows.filter((row) => row.stage_key === stage.key).length}</span>
-              </h2>
-              <div className="space-y-3">
-                {rows
-                  .filter((row) => row.stage_key === stage.key)
-                  .map((booking) => (
-                    <div
-                      key={booking.id}
-                      className="flex items-start gap-2 rounded-lg bg-white p-3 shadow-sm hover:ring-2 hover:ring-cyan-500"
-                    >
-                      <DatasetCheckbox id={booking.id} />
-                      <Link
-                        href={`/bookings/${booking.id}`}
-                        className="flex min-w-0 flex-1 items-start gap-2.5"
-                      >
-                      <EventLogo url={booking.logo_url} name={booking.event_name} size="list" />
-                      <span>
-                        <p className="inline-flex flex-wrap items-center gap-1.5 font-semibold text-slate-950">
-                          {booking.event_name}
-                          <BookingCalendarSyncControl
-                            bookingId={booking.id}
-                            syncStatus={booking.calendar_sync_status}
-                          />
-                        </p>
-                        <p className="mt-1 text-sm text-slate-600">{booking.direct_client}</p>
-                        {showFinancials ? (
-                          <p className="mt-3 text-sm font-medium">
-                            {money(bookingAmount(booking))}
-                          </p>
-                        ) : null}
-                      </span>
-                      </Link>
-                    </div>
-                  ))}
+          <BookingBulkBar stages={stages.rows} users={users.rows} />
+
+          {filters.view === "kanban" && filters.stage !== "needs_listing" ? (
+            <div className="space-y-3">
+              <label className="inline-flex items-center gap-2 text-sm text-slate-600">
+                <DatasetHeaderCheckbox ids={rows.map((row) => row.id)} />
+                Select all
+              </label>
+              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                {stages.rows
+                  .filter((stage) =>
+                    filters.stage === "active"
+                      ? !["paid", "closed_lost"].includes(stage.key)
+                      : ["all", "archived"].includes(filters.stage) || stage.key === filters.stage,
+                  )
+                  .map((stage) => {
+                    const stageRows = rows.filter((row) => row.stage_key === stage.key);
+                    return (
+                      <section key={stage.key} className="rounded-xl bg-slate-200/70 p-3">
+                        <h2 className="mb-3 flex items-center justify-between font-semibold text-slate-800">
+                          <StagePill stageKey={stage.key} name={stage.name} />
+                          <span className="text-sm">{stageRows.length}</span>
+                        </h2>
+                        <div className="space-y-2">
+                          {stageRows.map((booking) => (
+                            <div key={booking.id} className="relative flex items-start gap-2 rounded-lg bg-white p-3 shadow-sm hover:ring-2 hover:ring-cyan-500">
+                              <DatasetCheckbox id={booking.id} />
+                              <ListRowLink href={`/bookings/${booking.id}`} className="min-w-0 flex-1">
+                                <EventLogo url={booking.logo_url} name={booking.event_name} size="list" />
+                                <span className="min-w-0">
+                                  <span className="block font-semibold text-slate-950">{booking.event_name}</span>
+                                  <span className="block text-sm text-slate-500">
+                                    {booking.race_day ? shortDate(`${booking.race_day}T12:00:00Z`) : "TBD"} · {booking.direct_client}
+                                  </span>
+                                  {showFinancials ? (
+                                    <span className="mt-1 block text-sm font-medium tabular-nums">{money(bookingAmount(booking))}</span>
+                                  ) : null}
+                                </span>
+                              </ListRowLink>
+                            </div>
+                          ))}
+                        </div>
+                      </section>
+                    );
+                  })}
               </div>
-            </section>
-          ))}
-        </div>
-        </div>
-      ) : (
-        <>
-        <div className={MOBILE_CARDS}>
-          <label className="flex items-center gap-2 px-1 text-sm text-slate-600">
-            <DatasetHeaderCheckbox ids={rows.map((row) => row.id)} />
-            Select all
-          </label>
-          {rows.map((booking) => (
-            <article
-              key={booking.id}
-              className="relative rounded-xl border border-slate-200 bg-white p-3 shadow-sm"
-            >
-              <div className="flex items-start gap-3">
-                <DatasetCheckbox id={booking.id} />
-                <Link href={`/bookings/${booking.id}`} className="min-w-0 flex-1">
-                  <span className="flex items-start gap-2.5">
-                    <EventLogo url={booking.logo_url} name={booking.event_name} size="list" />
-                    <span>
-                      <span className="inline-flex flex-wrap items-center gap-1.5 font-semibold text-slate-950">
-                        {booking.event_name}
-                        <BookingCalendarSyncControl
-                          bookingId={booking.id}
-                          syncStatus={booking.calendar_sync_status}
-                        />
-                      </span>
-                      <span className="mt-1 block text-sm text-slate-600">{booking.direct_client}</span>
-                      <span className="mt-1 block text-sm text-slate-500">
-                        {booking.race_date ? date(booking.race_date) : "TBD"}
-                        {" · "}
-                        {booking.stage_name}
-                      </span>
-                      {showFinancials ? (
-                        <span className="mt-2 block text-sm font-medium">
-                          {money(bookingAmount(booking))}
-                          {" · "}
-                          {booking.payment_at ? "Paid" : "Unpaid"}
-                        </span>
-                      ) : null}
-                    </span>
-                  </span>
-                </Link>
-              </div>
-            </article>
-          ))}
-          {!rows.length ? (
-            <p className="rounded-xl border border-slate-200 bg-white p-8 text-center text-slate-500">
-              No bookings match this view and its filters.
-            </p>
-          ) : null}
-        </div>
-        <div className={DESKTOP_TABLE}>
-          <div className={TABLE_SCROLL}>
-          <table className="w-full min-w-[960px] text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="w-10 px-4 py-3">
+            </div>
+          ) : (
+            <>
+              {rows.length ? (
+                <label className="flex items-center gap-2 px-1 text-xs font-semibold text-slate-500">
                   <DatasetHeaderCheckbox ids={rows.map((row) => row.id)} />
-                </th>
-                <th className="px-4 py-3">
-                  {column("Event", "event", eventNameFilter)}
-                </th>
-                <th className="px-4 py-3">
-                  {column("Date", "date", dateFilter)}
-                </th>
-                <th className="px-4 py-3">
-                  {column("Direct client", "client", clientFilter)}
-                </th>
-                <th className="px-4 py-3">{column("Stage", "stage")}</th>
-                {showFinancials ? (
-                  <>
-                <th className="px-4 py-3">{column("Expected", "expected")}</th>
-                <th className="px-4 py-3">{column("Paid", "paid")}</th>
-                <th className="px-4 py-3">
-                  {column("Payment", "payment", paymentFilter, "right")}
-                </th>
-                  </>
-                ) : null}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {rows.map((booking) => (
-                <tr key={booking.id} className={listRowClassName()}>
-                  <td className="px-4 py-3">
-                    <DatasetCheckbox id={booking.id} />
-                  </td>
-                  <td className="px-4 py-3">
-                    <ListRowLink className="font-semibold text-cyan-700" href={`/bookings/${booking.id}`}>
-                      <EventLogo url={booking.logo_url} name={booking.event_name} size="list" />
-                      <span>
-                        <span className="inline-flex flex-wrap items-center gap-1.5">
-                          {booking.event_name}
-                          <BookingCalendarSyncControl
-                            bookingId={booking.id}
-                            syncStatus={booking.calendar_sync_status}
-                          />
-                        </span>
-                        <span className="mt-0.5 block text-xs font-normal text-slate-500">
-                          {booking.timer_location?.replace("_", " ") ?? "Location TBD"}
-                        </span>
+                  Select all {rows.length}
+                </label>
+              ) : null}
+              {groups.map((group) => (
+                <section key={group.key} className="space-y-1.5">
+                  {group.label ? (
+                    <div className="flex items-baseline justify-between px-1 pt-2">
+                      <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">{group.label}</h2>
+                      <span className="text-xs text-slate-500">
+                        {group.rows.length} {group.rows.length === 1 ? "booking" : "bookings"}
+                        {showFinancials
+                          ? ` · ${money(group.rows.reduce((sum, row) => sum + Number(bookingAmount(row) ?? 0), 0))}`
+                          : ""}
                       </span>
-                    </ListRowLink>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="inline-flex items-center gap-2">
-                      <CalendarDays className="size-4 text-slate-400" />
-                      {booking.race_date
-                        ? date(booking.race_date)
-                        : "TBD"}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">{booking.direct_client}</td>
-                  <td className="px-4 py-3">{booking.stage_name}</td>
-                  {showFinancials ? (
-                    <>
-                  <td className="px-4 py-3">{money(booking.expected_revenue)}</td>
-                  <td className="px-4 py-3">{money(booking.amount_paid)}</td>
-                  <td className="px-4 py-3">
-                    <span className="inline-flex items-center gap-2">
-                      <WalletCards className="size-4 text-slate-400" />
-                      {booking.payment_at ? "Paid" : "Unpaid"}
-                    </span>
-                  </td>
-                    </>
+                    </div>
                   ) : null}
-                </tr>
+                  <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                    {group.rows.map((booking) => {
+                      const parts = booking.race_day ? dayParts(booking.race_day) : null;
+                      const relative = booking.race_day ? relativeDayLabel(booking.race_day, today) : null;
+                      const status = paymentStatus(booking, today);
+                      const suggestions =
+                        filters.stage === "needs_listing" && catalogContext
+                          ? suggestCatalogMatches(
+                              { name: booking.event_name, city: booking.city, state: booking.state },
+                              catalogContext.listings,
+                              { takenIds: catalogContext.takenIds },
+                            )
+                          : null;
+                      return (
+                        <li key={booking.id} className="relative flex items-center gap-3 px-3 py-2.5 hover:bg-slate-50 sm:gap-4 sm:px-4">
+                          <DatasetCheckbox id={booking.id} />
+                          <div className="w-12 shrink-0 text-center leading-tight" aria-hidden={!parts}>
+                            {parts ? (
+                              <>
+                                <span className="block text-[11px] font-semibold uppercase text-slate-500">{groupByMonth ? parts.weekday : parts.month}</span>
+                                <span className="block text-xl font-bold tabular-nums text-slate-950">{parts.day}</span>
+                                {!groupByMonth && booking.race_day ? (
+                                  <span className="block text-[11px] text-slate-400">{booking.race_day.slice(0, 4)}</span>
+                                ) : null}
+                              </>
+                            ) : (
+                              <span className="block text-xs font-semibold text-slate-400">TBD</span>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <ListRowLink href={`/bookings/${booking.id}`} className="font-semibold text-slate-950 hover:text-cyan-700">
+                              <EventLogo url={booking.logo_url} name={booking.event_name} size="list" />
+                              <span className="min-w-0">
+                                <span className="block truncate">{booking.event_name}</span>
+                                <span className="block truncate text-sm font-normal text-slate-500">
+                                  {[
+                                    booking.direct_client,
+                                    booking.timer_location === "remote" ? "Remote" : booking.location || null,
+                                  ].filter(Boolean).join(" · ")}
+                                  {relative ? (
+                                    <span className={`ml-1.5 font-semibold ${relative === "Today" || relative === "Tomorrow" ? "text-cyan-700" : "text-slate-600"}`}>
+                                      · {relative}
+                                    </span>
+                                  ) : null}
+                                </span>
+                              </span>
+                            </ListRowLink>
+                            <div className="mt-1 flex flex-wrap items-center gap-2 sm:hidden">
+                              <StagePill stageKey={booking.stage_key} name={booking.stage_name} />
+                              {showFinancials ? (
+                                <span className="text-sm tabular-nums text-slate-700">
+                                  {money(bookingAmount(booking))} <span className={`text-xs ${status.tone}`}>{status.label}</span>
+                                </span>
+                              ) : null}
+                            </div>
+                            {suggestions ? (
+                              <ListRowActions className="mt-2">
+                                <CatalogMatchControls
+                                  bookingId={booking.id}
+                                  suggestions={suggestions}
+                                  returnTo={`/bookings?${currentQuery}`}
+                                  compact
+                                />
+                              </ListRowActions>
+                            ) : null}
+                          </div>
+                          <ListRowActions className="hidden shrink-0 sm:block">
+                            <BookingCalendarSyncControl bookingId={booking.id} syncStatus={booking.calendar_sync_status} />
+                          </ListRowActions>
+                          <StagePill stageKey={booking.stage_key} name={booking.stage_name} className="hidden sm:inline-flex" />
+                          {showFinancials ? (
+                            <div className="hidden w-32 shrink-0 text-right sm:block">
+                              <p className="font-semibold tabular-nums text-slate-950">{money(bookingAmount(booking))}</p>
+                              <p className={`text-xs ${status.tone}`}>{status.label}</p>
+                              {Number(booking.expenses_total ?? 0) > 0 ? (
+                                <p className="text-xs text-slate-400">−{money(booking.expenses_total, true)} costs</p>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
               ))}
               {!rows.length ? (
-                <tr>
-                    <td colSpan={showFinancials ? 8 : 5} className="px-4 py-12 text-center text-slate-500">
-                    No bookings match this view and its filters.
-                  </td>
-                </tr>
+                <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
+                  <p className="font-semibold text-slate-800">No bookings match these filters.</p>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Try another date range, or{" "}
+                    <Link href="/bookings?when=all&stage=all" className="font-semibold text-cyan-700 hover:underline">show every booking</Link>.
+                  </p>
+                </div>
               ) : null}
-            </tbody>
-          </table>
-          </div>
+            </>
+          )}
         </div>
-        </>
-      )}
-      </div>
       </DatasetBulkRoot>
     </div>
   );
