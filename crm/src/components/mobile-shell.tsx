@@ -126,7 +126,7 @@ export function MobileShell({
               className="h-8 w-auto"
               priority
             />
-            <span className="text-sm font-semibold tracking-wide">CRM</span>
+            <span className="font-display text-xl font-semibold leading-none">Ghost Timing</span>
           </Link>
           <button
             type="button"
@@ -170,7 +170,7 @@ export function MobileShell({
               </button>
             </div>
             <div className="flex-1 overflow-y-auto px-3 py-3">
-              <p className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <p className="px-2 pb-1 text-[11px] font-semibold text-slate-500">
                 Work
               </p>
               {primary.map((item) => (
@@ -178,7 +178,7 @@ export function MobileShell({
               ))}
               {more.length ? (
                 <>
-                  <p className="mt-4 px-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  <p className="mt-4 px-2 pb-1 text-[11px] font-semibold text-slate-500">
                     More
                   </p>
                   {more.map((item) => (

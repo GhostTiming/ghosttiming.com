@@ -48,7 +48,7 @@ export function MeetingWrapUpButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="mt-2 text-xs font-semibold text-cyan-700 hover:text-cyan-900"
+        className="mt-2 text-xs font-semibold text-brand-700 hover:text-brand-900"
       >
         Meeting wrap-up
       </button>
@@ -146,7 +146,7 @@ export function MeetingWrapUpButton({
                   Cancel
                 </button>
                 <FormSaveFailedContext.Provider value={saveFailed}>
-                  <PendingSubmitButton className="rounded-lg bg-cyan-600 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-700 disabled:opacity-60">
+                  <PendingSubmitButton className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60">
                     Save wrap-up
                   </PendingSubmitButton>
                 </FormSaveFailedContext.Provider>

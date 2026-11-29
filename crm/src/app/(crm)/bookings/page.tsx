@@ -342,7 +342,7 @@ export default async function BookingsPage({
     <div className="mx-auto max-w-7xl space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">Bookings</h1>
+          <h1 className="text-[2rem] font-semibold leading-tight text-slate-900 sm:text-[2.5rem]">Bookings</h1>
           <p className="mt-0.5 text-sm text-slate-600">
             {rows.length === 500 ? "First 500" : rows.length} {rows.length === 1 ? "booking" : "bookings"}
             {totals.nextWeek ? ` · ${totals.nextWeek} racing in the next 7 days` : ""}
@@ -368,7 +368,7 @@ export default async function BookingsPage({
           <RefreshAllGrvButton />
           <Link
             href="/bookings/new"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800"
           >
             <Plus className="size-4" /> Add booking
           </Link>
@@ -398,19 +398,19 @@ export default async function BookingsPage({
       {showFinancials && rows.length && filters.stage !== "needs_listing" ? (
         <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 text-sm sm:grid-cols-4">
           <div className="bg-white px-4 py-2.5">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Booked</dt>
+            <dt className="text-xs font-semibold text-slate-500">Booked</dt>
             <dd className="text-lg font-bold tabular-nums text-slate-950">{money(totals.booked)}</dd>
           </div>
           <div className="bg-white px-4 py-2.5">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Paid</dt>
+            <dt className="text-xs font-semibold text-slate-500">Paid</dt>
             <dd className="text-lg font-bold tabular-nums text-emerald-700">{money(totals.paid)}</dd>
           </div>
           <div className="bg-white px-4 py-2.5">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Expenses</dt>
+            <dt className="text-xs font-semibold text-slate-500">Expenses</dt>
             <dd className="text-lg font-bold tabular-nums text-slate-950">{money(totals.expenses, true)}</dd>
           </div>
           <div className="bg-white px-4 py-2.5">
-            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Raced, unpaid</dt>
+            <dt className="text-xs font-semibold text-slate-500">Raced, unpaid</dt>
             <dd className={`text-lg font-bold tabular-nums ${totals.unpaid ? "text-amber-700" : "text-slate-950"}`}>{totals.unpaid}</dd>
           </div>
         </dl>
@@ -443,7 +443,7 @@ export default async function BookingsPage({
                         </h2>
                         <div className="space-y-2">
                           {stageRows.map((booking) => (
-                            <div key={booking.id} className="relative flex items-start gap-2 rounded-lg bg-white p-3 shadow-sm hover:ring-2 hover:ring-cyan-500">
+                            <div key={booking.id} className="relative flex items-start gap-2 rounded-lg bg-white p-3 hover:ring-2 hover:ring-brand-500">
                               <DatasetCheckbox id={booking.id} />
                               <ListRowLink href={`/bookings/${booking.id}`} className="min-w-0 flex-1">
                                 <EventLogo url={booking.logo_url} name={booking.event_name} size="list" />
@@ -477,7 +477,7 @@ export default async function BookingsPage({
                 <section key={group.key} className="space-y-1.5">
                   {group.label ? (
                     <div className="flex items-baseline justify-between px-1 pt-2">
-                      <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">{group.label}</h2>
+                      <h2 className="text-xs font-bold text-slate-500">{group.label}</h2>
                       <span className="text-xs text-slate-500">
                         {group.rows.length} {group.rows.length === 1 ? "booking" : "bookings"}
                         {showFinancials
@@ -486,7 +486,7 @@ export default async function BookingsPage({
                       </span>
                     </div>
                   ) : null}
-                  <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                  <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
                     {group.rows.map((booking) => {
                       const parts = booking.race_day ? dayParts(booking.race_day) : null;
                       const relative = booking.race_day ? relativeDayLabel(booking.race_day, today) : null;
@@ -516,7 +516,7 @@ export default async function BookingsPage({
                             )}
                           </div>
                           <div className="min-w-0 flex-1">
-                            <ListRowLink href={`/bookings/${booking.id}`} className="flex min-w-0 font-semibold text-slate-950 hover:text-cyan-700">
+                            <ListRowLink href={`/bookings/${booking.id}`} className="flex min-w-0 font-semibold text-slate-950 hover:text-brand-700">
                               <EventLogo url={booking.logo_url} name={booking.event_name} size="list" />
                               <span className="min-w-0">
                                 <span className="block truncate">{booking.event_name}</span>
@@ -526,7 +526,7 @@ export default async function BookingsPage({
                                     booking.timer_location === "remote" ? "Remote" : booking.location || null,
                                   ].filter(Boolean).join(" · ")}
                                   {relative ? (
-                                    <span className={`ml-1.5 hidden font-semibold sm:inline ${relative === "Today" || relative === "Tomorrow" ? "text-cyan-700" : "text-slate-600"}`}>
+                                    <span className={`ml-1.5 hidden font-semibold sm:inline ${relative === "Today" || relative === "Tomorrow" ? "text-brand-700" : "text-slate-600"}`}>
                                       · {relative}
                                     </span>
                                   ) : null}
@@ -536,7 +536,7 @@ export default async function BookingsPage({
                             <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 sm:hidden">
                               <StagePill stageKey={booking.stage_key} name={booking.stage_name} />
                               {relative ? (
-                                <span className={`text-xs font-semibold ${relative === "Today" || relative === "Tomorrow" ? "text-cyan-700" : "text-slate-600"}`}>
+                                <span className={`text-xs font-semibold ${relative === "Today" || relative === "Tomorrow" ? "text-brand-700" : "text-slate-600"}`}>
                                   {relative}
                                 </span>
                               ) : null}
@@ -584,7 +584,7 @@ export default async function BookingsPage({
                   <p className="font-semibold text-slate-800">No bookings match these filters.</p>
                   <p className="mt-1 text-sm text-slate-500">
                     Try another date range, or{" "}
-                    <Link href="/bookings?when=all&stage=all" className="font-semibold text-cyan-700 hover:underline">show every booking</Link>.
+                    <Link href="/bookings?when=all&stage=all" className="font-semibold text-brand-700 hover:underline">show every booking</Link>.
                   </p>
                 </div>
               ) : null}

@@ -65,7 +65,7 @@ export function MobileColumnFilters({
         onClick={() => setOpen((current) => !current)}
         className={`inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-3 text-sm font-semibold ring-1 ${
           active
-            ? "bg-cyan-700 text-white ring-cyan-700"
+            ? "bg-brand-700 text-white ring-brand-700"
             : "bg-white text-slate-800 ring-slate-200"
         }`}
       >
@@ -76,7 +76,7 @@ export function MobileColumnFilters({
         <form
           id="mobile-column-filters"
           ref={formRef}
-          className="mt-2 grid gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm"
+          className="mt-2 grid gap-2 rounded-xl border border-slate-200 bg-white p-3"
           onSubmit={(event) => {
             event.preventDefault();
             apply();
@@ -98,7 +98,7 @@ export function MobileColumnFilters({
             </Link>
             <button
               type="submit"
-              className="rounded-md bg-cyan-700 px-2.5 py-1.5 text-xs font-semibold text-white"
+              className="rounded-md bg-brand-700 px-2.5 py-1.5 text-xs font-semibold text-white"
             >
               Apply
             </button>

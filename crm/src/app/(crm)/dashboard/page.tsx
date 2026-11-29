@@ -25,7 +25,7 @@ function Metric({
   icon: ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+    <div className="rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
       <div className="flex items-center justify-between text-slate-500">
         <p className="text-sm font-medium">{label}</p>
         {icon}
@@ -39,7 +39,7 @@ function PeriodControls({ period }: { period: DashboardPeriod }) {
   return (
     <form
       method="get"
-      className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-[minmax(10rem,1fr)_1fr_1fr_auto] sm:items-end"
+      className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-[minmax(10rem,1fr)_1fr_1fr_auto] sm:items-end"
     >
       <label className="grid gap-1 text-sm font-medium text-slate-700">
         Dashboard period
@@ -243,10 +243,10 @@ export default async function DashboardPage({
   return (
     <div className="space-y-8">
       <header>
-        <p className="text-sm font-semibold uppercase tracking-wider text-cyan-700">
+        <p className="text-sm font-semibold text-brand-700">
           Welcome back, {user.name.split(" ")[0]}
         </p>
-        <h1 className="text-2xl font-bold text-slate-950 sm:text-3xl">Prospecting Dashboard</h1>
+        <h1 className="text-[2rem] font-semibold leading-tight text-slate-900 sm:text-[2.5rem]">Prospecting Dashboard</h1>
         <p className="mt-1 text-slate-600">Your leads and next actions.</p>
       </header>
       <PeriodControls period={period} />
@@ -257,7 +257,7 @@ export default async function DashboardPage({
         <Metric label="Upcoming tasks" value={taskCounts.upcoming} icon={<CheckCircle2 className="size-5" />} />
       </section>
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
+        <section className="rounded-xl border border-slate-200 bg-white">
           <h2 className="border-b border-slate-100 px-5 py-4 font-bold">Next tasks</h2>
           <div className="divide-y divide-slate-100">
             {tasks.rows.map((task) => (
@@ -269,7 +269,7 @@ export default async function DashboardPage({
             {!tasks.rows.length ? <p className="p-6 text-sm text-slate-500">No open tasks.</p> : null}
           </div>
         </section>
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="rounded-xl border border-slate-200 bg-white p-5">
           <h2 className="font-bold">Pipeline</h2>
           <div className="mt-4 space-y-3">
             {pipeline.rows.map((stage) => (

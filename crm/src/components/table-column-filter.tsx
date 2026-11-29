@@ -111,7 +111,7 @@ export function TableColumnFilter({
         aria-label={`Filter ${label}`}
         className={`rounded p-0.5 ${
           active
-            ? "bg-cyan-100 text-cyan-800"
+            ? "bg-brand-100 text-brand-800"
             : "text-slate-400 hover:bg-slate-200 hover:text-slate-700"
         }`}
       >
@@ -154,7 +154,7 @@ export function TableColumnFilter({
             <button
               type="button"
               onClick={applyFilter}
-              className="rounded-md bg-cyan-700 px-2.5 py-1.5 text-xs font-semibold text-white"
+              className="rounded-md bg-brand-700 px-2.5 py-1.5 text-xs font-semibold text-white"
             >
               Apply
             </button>

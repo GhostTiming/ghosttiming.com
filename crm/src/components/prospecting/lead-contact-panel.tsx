@@ -96,7 +96,7 @@ export function LeadContactPanel({
       <Link
         key="name"
         href={`/contacts/${person.id}`}
-        className="font-semibold text-cyan-700 hover:text-cyan-900"
+        className="font-semibold text-brand-700 hover:text-brand-900"
       >
         {identity.name}
       </Link>,
@@ -113,7 +113,7 @@ export function LeadContactPanel({
       <MailtoLink
         key="email"
         email={identity.email}
-        className="font-medium text-cyan-700 hover:text-cyan-900"
+        className="font-medium text-brand-700 hover:text-brand-900"
       />,
     );
   }
@@ -124,7 +124,7 @@ export function LeadContactPanel({
         <a
           key="phone"
           href={href}
-          className="font-medium text-cyan-700 hover:text-cyan-900"
+          className="font-medium text-brand-700 hover:text-brand-900"
         >
           {identity.phone}
         </a>
@@ -137,8 +137,8 @@ export function LeadContactPanel({
   }
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
+    <section className="rounded-2xl border border-slate-200 bg-white p-4">
+      <h2 className="text-sm font-semibold text-slate-500">
         Contact
       </h2>
       {lineParts.length ? (
@@ -161,12 +161,12 @@ export function LeadContactPanel({
                   {contact.type === "email" ? (
                     <MailtoLink
                       email={contact.raw_value}
-                      className="min-w-0 truncate font-medium text-cyan-700 hover:text-cyan-900"
+                      className="min-w-0 truncate font-medium text-brand-700 hover:text-brand-900"
                     />
                   ) : (
                     <a
                       href={telHref(contact.raw_value)}
-                      className="min-w-0 truncate font-medium text-cyan-700 hover:text-cyan-900"
+                      className="min-w-0 truncate font-medium text-brand-700 hover:text-brand-900"
                     >
                       {contact.raw_value}
                     </a>
@@ -175,7 +175,7 @@ export function LeadContactPanel({
                     <span className="shrink-0 text-xs text-slate-500">({contact.label})</span>
                   ) : null}
                   {contact.is_primary ? (
-                    <span className="ml-auto shrink-0 rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+                    <span className="ml-auto shrink-0 rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
                       Primary
                     </span>
                   ) : null}
@@ -230,7 +230,7 @@ export function LeadContactPanel({
                         <input type="checkbox" name="isPrimary" defaultChecked={contact.is_primary} />
                         Primary
                       </label>
-                      <PendingSubmitButton className="font-semibold text-cyan-700 disabled:opacity-60">
+                      <PendingSubmitButton className="font-semibold text-brand-700 disabled:opacity-60">
                         Save contact method
                       </PendingSubmitButton>
                     </form>
@@ -252,7 +252,7 @@ export function LeadContactPanel({
       ) : null}
 
       <details className="mt-3 rounded-lg border border-dashed border-slate-300 p-2.5 text-sm">
-        <summary className="flex cursor-pointer items-center gap-1.5 font-semibold text-cyan-700">
+        <summary className="flex cursor-pointer items-center gap-1.5 font-semibold text-brand-700">
           <Plus aria-hidden className="size-4" />
           Add contact method
         </summary>
@@ -277,7 +277,7 @@ export function LeadContactPanel({
           <label className="flex gap-2 text-xs font-medium">
             <input type="checkbox" name="isPrimary" /> Primary
           </label>
-          <PendingSubmitButton className="font-semibold text-cyan-700 disabled:opacity-60">
+          <PendingSubmitButton className="font-semibold text-brand-700 disabled:opacity-60">
             Add
           </PendingSubmitButton>
         </form>

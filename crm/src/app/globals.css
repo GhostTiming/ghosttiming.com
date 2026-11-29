@@ -1,15 +1,54 @@
 @import "tailwindcss";
 
-:root {
-  --background: #f1f5f9;
-  --foreground: #0f172a;
+/*
+ * Ghost Timing CRM design tokens.
+ * Asphalt neutrals (slate scale is redefined), one course-blue brand scale for
+ * actions and links, and a signal orange reserved for "you are here" and
+ * race-day emphasis. Barlow for interface text, Barlow Condensed for titles,
+ * dates and key numbers (the race-bib voice).
+ */
+@theme {
+  --font-sans: var(--font-barlow), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-barlow-condensed), var(--font-barlow), ui-sans-serif, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-slate-50: #f6f8fa;
+  --color-slate-100: #eef1f4;
+  --color-slate-200: #e0e5ea;
+  --color-slate-300: #c8d0d8;
+  --color-slate-400: #94a1ad;
+  --color-slate-500: #65727e;
+  --color-slate-600: #4a5661;
+  --color-slate-700: #35404a;
+  --color-slate-800: #222c35;
+  --color-slate-900: #172029;
+  --color-slate-950: #0f171e;
+
+  --color-brand-50: #eef4fe;
+  --color-brand-100: #dce8fc;
+  --color-brand-200: #bad1f7;
+  --color-brand-300: #8db2ef;
+  --color-brand-400: #5b8de2;
+  --color-brand-500: #3d74d6;
+  --color-brand-600: #2c66cc;
+  --color-brand-700: #1f58b8;
+  --color-brand-800: #1c4994;
+  --color-brand-900: #1a3d77;
+  --color-brand-950: #12284d;
+
+  --color-signal-50: #fff3ed;
+  --color-signal-100: #ffe1d2;
+  --color-signal-500: #ee5a24;
+  --color-signal-600: #d4471a;
+  --color-signal-700: #ad3814;
+
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.75rem;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+:root {
+  --background: var(--color-slate-100);
+  --foreground: var(--color-slate-900);
 }
 
 html {
@@ -20,9 +59,20 @@ html {
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
   overflow-x: clip;
   max-width: 100%;
+}
+
+/* Page titles speak in the condensed race-bib voice everywhere. */
+h1 {
+  font-family: var(--font-display);
+  letter-spacing: 0.005em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
 }
 
 .overflow-x-auto {
@@ -37,6 +87,15 @@ select {
 
 button:disabled {
   cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 @keyframes navigation-progress {

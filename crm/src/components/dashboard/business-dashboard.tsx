@@ -83,18 +83,18 @@ function Tile({
 }) {
   const body = (
     <>
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
-      <p className="mt-1 text-2xl font-bold tabular-nums tracking-tight text-slate-950 sm:text-3xl">{value}</p>
+      <p className="text-xs font-semibold text-slate-500">{label}</p>
+      <p className="mt-1.5 font-display text-[2rem] font-semibold leading-none tabular-nums text-slate-900 sm:text-[2.4rem]">{value}</p>
       <div className="mt-1.5 min-h-5">{delta}</div>
       {footnote ? <p className="mt-1 text-xs text-slate-500">{footnote}</p> : null}
     </>
   );
   return href ? (
-    <Link href={href} className="block rounded-2xl border border-slate-200 bg-white p-4 shadow-sm hover:border-cyan-600">
+    <Link href={href} className="block rounded-2xl border border-slate-200 bg-white p-4 hover:border-brand-600">
       {body}
     </Link>
   ) : (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">{body}</div>
+    <div className="rounded-2xl border border-slate-200 bg-white p-4">{body}</div>
   );
 }
 
@@ -205,7 +205,7 @@ export async function BusinessDashboard({
     <div className="mx-auto max-w-7xl space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-sm font-semibold text-cyan-700">Welcome back, {access.user.name.split(" ")[0]}</p>
+          <p className="text-sm font-semibold text-brand-700">Welcome back, {access.user.name.split(" ")[0]}</p>
           <h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">Business snapshot</h1>
           <p className="mt-0.5 text-sm text-slate-600">
             {comparison.mode === "to_date"
@@ -215,7 +215,7 @@ export async function BusinessDashboard({
                 : `${year} compared with ${year - 1}`}
           </p>
         </div>
-        <nav aria-label="Year" className="flex rounded-lg border border-slate-200 bg-white p-1 shadow-sm">
+        <nav aria-label="Year" className="flex rounded-lg border border-slate-200 bg-white p-1">
           {yearOptions.map((option) => (
             <Link
               key={option}
@@ -289,7 +289,7 @@ export async function BusinessDashboard({
       <YearCharts months={months} year={year} today={today} showMoney={showMoney} />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <section className="rounded-2xl border border-slate-200 bg-white">
           <div className="border-b border-slate-100 px-5 py-4">
             <h2 className="text-base font-bold text-slate-950">Clients in {year}</h2>
             <p className="text-sm text-slate-500">Who the work comes from{showMoney ? ", by revenue" : ""}</p>
@@ -298,7 +298,7 @@ export async function BusinessDashboard({
             {clients.map((client) => (
               <li key={client.id} className="px-5 py-3">
                 <div className="flex items-baseline justify-between gap-3">
-                  <Link href={`/bookings?when=year&year=${year}&stage=all&clientId=${client.id}`} className="min-w-0 truncate font-semibold text-slate-950 hover:text-cyan-700">
+                  <Link href={`/bookings?when=year&year=${year}&stage=all&clientId=${client.id}`} className="min-w-0 truncate font-semibold text-slate-950 hover:text-brand-700">
                     {client.name}
                   </Link>
                   <span className="shrink-0 text-sm tabular-nums text-slate-700">
@@ -330,14 +330,14 @@ export async function BusinessDashboard({
           </ul>
         </section>
 
-        <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <section className="rounded-2xl border border-slate-200 bg-white">
           <div className="border-b border-slate-100 px-5 py-4">
             <h2 className="text-base font-bold text-slate-950">Year by year</h2>
             <p className="text-sm text-slate-500">Full years by race date{showMoney ? "; growth is revenue vs the year before" : ""}</p>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm tabular-nums">
-              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+              <thead className="bg-slate-50 text-xs text-slate-500">
                 <tr>
                   <th className="px-5 py-2 text-left">Year</th>
                   <th className="px-3 py-2 text-right">Races</th>
@@ -349,9 +349,9 @@ export async function BusinessDashboard({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {[...years].reverse().map((row) => (
-                  <tr key={row.year} className={row.year === year ? "bg-cyan-50/50" : undefined}>
+                  <tr key={row.year} className={row.year === year ? "bg-brand-50/50" : undefined}>
                     <td className="px-5 py-2.5 text-left">
-                      <Link href={`/dashboard?year=${row.year}`} className="font-semibold text-slate-950 hover:text-cyan-700">{row.year}</Link>
+                      <Link href={`/dashboard?year=${row.year}`} className="font-semibold text-slate-950 hover:text-brand-700">{row.year}</Link>
                       <span className="ml-1.5 text-xs text-slate-500">
                         {row.status === "current" ? "in progress" : row.status === "future" ? "booked so far" : ""}
                       </span>
@@ -385,9 +385,9 @@ export async function BusinessDashboard({
       </div>
 
       <section aria-label="Needs attention" className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-        <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-white">
           <h2 className="flex items-center gap-2 border-b border-slate-100 px-5 py-3 text-sm font-bold text-slate-950">
-            <CalendarClock className="size-4 text-cyan-700" /> Racing in the next 7 days
+            <CalendarClock className="size-4 text-brand-700" /> Racing in the next 7 days
           </h2>
           <ul className="divide-y divide-slate-100 text-sm">
             {racingSoon.map((b) => {
@@ -415,9 +415,9 @@ export async function BusinessDashboard({
         </div>
 
         {showMoney ? (
-          <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="rounded-2xl border border-slate-200 bg-white">
             <h2 className="flex items-center gap-2 border-b border-slate-100 px-5 py-3 text-sm font-bold text-slate-950">
-              <CircleDollarSign className="size-4 text-cyan-700" /> Raced, waiting on payment
+              <CircleDollarSign className="size-4 text-brand-700" /> Raced, waiting on payment
             </h2>
             <ul className="divide-y divide-slate-100 text-sm">
               {unpaid.slice(0, 6).map((b) => (
@@ -433,7 +433,7 @@ export async function BusinessDashboard({
               ))}
               {unpaid.length > 6 ? (
                 <li>
-                  <Link href="/bookings?when=past&stage=active" className="block px-5 py-2.5 text-xs font-semibold text-cyan-700 hover:bg-slate-50">
+                  <Link href="/bookings?when=past&stage=active" className="block px-5 py-2.5 text-xs font-semibold text-brand-700 hover:bg-slate-50">
                     See all {unpaid.length}
                   </Link>
                 </li>
@@ -443,9 +443,9 @@ export async function BusinessDashboard({
           </div>
         ) : null}
 
-        <div className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-white">
           <h2 className="flex items-center gap-2 border-b border-slate-100 px-5 py-3 text-sm font-bold text-slate-950">
-            <Target className="size-4 text-cyan-700" /> Pipeline
+            <Target className="size-4 text-brand-700" /> Pipeline
           </h2>
           <dl className="divide-y divide-slate-100 text-sm">
             <Link href="/bookings?when=all&stage=awaiting_decision" className="flex justify-between px-5 py-2.5 hover:bg-slate-50">

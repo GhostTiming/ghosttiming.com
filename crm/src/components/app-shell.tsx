@@ -7,14 +7,8 @@ import { HeaderMoreNav } from "@/components/header-more-nav";
 import { MobileShell } from "@/components/mobile-shell";
 import { NavigationProgress } from "@/components/navigation-progress";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
-import { SignOutForm } from "@/components/sign-out-form";
-import {
-  BriefcaseBusiness,
-  ClipboardList,
-  LayoutDashboard,
-  Search,
-  Shield,
-} from "lucide-react";
+import { PrimaryNav } from "@/components/shell/primary-nav";
+import { UserMenu } from "@/components/shell/user-menu";
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -56,92 +50,48 @@ export function AppShell({
       initialCalendarGoogleSub={user.defaultCalendarGoogleSub}
     >
       {canAccessGoogle ? <GmailAutoSync /> : null}
-    <div className="min-h-screen min-w-0 overflow-x-clip bg-slate-100">
+    <div className="min-h-screen min-w-0 overflow-x-clip">
       <NavigationProgress />
-      <header className="sticky top-0 z-40 border-b border-slate-800 bg-slate-950 text-white">
-        <div className="mx-auto hidden max-w-screen-2xl items-center gap-x-3 px-6 py-3 md:flex">
+      <header className="sticky top-0 z-40 bg-slate-950 text-white">
+        <div className="mx-auto hidden h-14 max-w-screen-2xl items-stretch gap-6 px-6 md:flex">
           <Link
             href="/dashboard"
             suppressHydrationWarning
-            className="flex shrink-0 items-center gap-2"
+            className="flex shrink-0 items-center gap-2.5"
           >
             <Image
               src={GHOST_TIMING_LOGO_WHITE}
-              alt="Ghost Timing"
+              alt=""
               width={40}
               height={40}
-              className="h-9 w-auto"
+              className="h-8 w-auto"
               priority
             />
-            <span className="text-sm font-semibold tracking-wide">CRM</span>
+            <span className="font-display text-xl font-semibold leading-none">Ghost Timing</span>
           </Link>
-          <nav className="flex shrink-0 items-center gap-1" aria-label="Main navigation">
-            <Link
-              href="/dashboard"
-              suppressHydrationWarning
-              className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-200 hover:bg-white/10"
-            >
-              <LayoutDashboard aria-hidden className="size-4" />
-              Dashboard
-            </Link>
-            {canAccessOperations ? (
-              <Link
-                href="/bookings"
-                suppressHydrationWarning
-                className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-200 hover:bg-white/10"
-              >
-                <BriefcaseBusiness aria-hidden className="size-4" />
-                Bookings
-              </Link>
-            ) : null}
-            {canAccessProspecting ? (
-              <Link
-                href="/prospecting"
-                suppressHydrationWarning
-                className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-200 hover:bg-white/10"
-              >
-                <Search aria-hidden className="size-4" />
-                Prospecting
-              </Link>
-            ) : null}
-            {canAccessTasks ? (
-              <Link
-                href="/tasks"
-                suppressHydrationWarning
-                className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-200 hover:bg-white/10"
-              >
-                <ClipboardList aria-hidden className="size-4" />
-                Tasks
-              </Link>
-            ) : null}
+          <PrimaryNav
+            items={[
+              { href: "/dashboard", label: "Dashboard" },
+              ...(canAccessOperations ? [{ href: "/bookings", label: "Bookings" }] : []),
+              ...(canAccessProspecting ? [{ href: "/prospecting", label: "Prospecting" }] : []),
+              ...(canAccessTasks ? [{ href: "/tasks", label: "Tasks" }] : []),
+            ]}
+          >
             <HeaderMoreNav
               canAccessOperations={canAccessOperations}
               canAccessProspecting={canAccessProspecting}
             />
-            {canAccessAdminConsole ? (
-              <Link
-                href="/admin"
-                suppressHydrationWarning
-                className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-200 hover:bg-white/10"
-              >
-                <Shield aria-hidden className="size-4" />
-                Admin
-              </Link>
-            ) : null}
-          </nav>
-          <GlobalSearch />
-          <Link
-            href="/settings"
-            suppressHydrationWarning
-            className="ml-auto hidden text-right text-sm hover:text-white lg:block"
-          >
-            <p className="font-medium">{user.name}</p>
-            <p className="text-xs capitalize text-slate-400">{displayRole}</p>
-          </Link>
-          {canAccessGoogle ? <GoogleConnectionControl /> : null}
-          <SignOutForm />
-        </div>
-        <MobileShell
+          </PrimaryNav>
+          <div className="ml-auto flex items-center gap-2">
+            <GlobalSearch />
+            {canAccessGoogle ? <GoogleConnectionControl /> : null}
+            <UserMenu
+              name={user.name}
+              role={displayRole}
+              canAccessAdminConsole={canAccessAdminConsole}
+            />
+          </div>
+        </div>        <MobileShell
           userName={user.name}
           displayRole={displayRole}
           canAccessOperations={canAccessOperations}

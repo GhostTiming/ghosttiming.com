@@ -179,7 +179,7 @@ export function CrewEmailPanel({
         <button
           type="button"
           onClick={() => void openComposer()}
-          className="inline-flex h-9 items-center gap-1.5 rounded-md bg-cyan-700 px-3 text-sm font-semibold text-white hover:bg-cyan-800"
+          className="inline-flex h-9 items-center gap-1.5 rounded-md bg-brand-700 px-3 text-sm font-semibold text-white hover:bg-brand-800"
         >
           <Mail aria-hidden className="size-4" />
           Email crew
@@ -187,7 +187,7 @@ export function CrewEmailPanel({
       </div>
 
       {open ? (
-        <div className="space-y-3 rounded-xl border border-cyan-200 bg-cyan-50/40 p-3">
+        <div className="space-y-3 rounded-xl border border-brand-200 bg-brand-50/40 p-3">
           {!templates.length ? (
             <p className="text-sm text-amber-800">
               No templates yet.{" "}
@@ -253,7 +253,7 @@ export function CrewEmailPanel({
                 type="button"
                 disabled={busy !== null || !templateId}
                 onClick={() => void loadTemplate()}
-                className="text-xs font-semibold text-cyan-800 disabled:opacity-60"
+                className="text-xs font-semibold text-brand-800 disabled:opacity-60"
               >
                 Reload from template
               </button>
@@ -288,7 +288,7 @@ export function CrewEmailPanel({
               type="button"
               disabled={busy !== null}
               onClick={() => void sendEmail()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-700 px-3 py-2 text-sm font-semibold text-white hover:bg-cyan-800 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
             >
               {busy === "send" ? (
                 <>
@@ -308,10 +308,10 @@ export function CrewEmailPanel({
             >
               Close
             </button>
-            <Link href="/settings#email-templates" className="px-3 py-2 text-sm font-semibold text-cyan-800">
+            <Link href="/settings#email-templates" className="px-3 py-2 text-sm font-semibold text-brand-800">
               Manage templates
             </Link>
-            <Link href="/settings#email-signatures" className="px-3 py-2 text-sm font-semibold text-cyan-800">
+            <Link href="/settings#email-signatures" className="px-3 py-2 text-sm font-semibold text-brand-800">
               Manage signatures
             </Link>
           </div>

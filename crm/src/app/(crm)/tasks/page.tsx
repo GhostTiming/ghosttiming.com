@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Ban, CheckCircle2, Clock3 } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, ChevronRight, Circle, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { updateTaskStatusAction } from "@/app/actions";
 import { bulkUpdateTasksAction } from "@/app/bulk-actions";
@@ -9,7 +9,8 @@ import { effectiveAccessUserId } from "@/lib/auth/access";
 import { requireTasksAccess } from "@/lib/auth/server";
 import { taskBulkFields } from "@/lib/crm/bulk-fields";
 import { formatTaskHeadline, taskRecordHref } from "@/lib/crm/domain";
-import { PAGINATION_ROW } from "@/lib/crm/layout";
+import { ui } from "@/lib/ui";
+import { PageHeader } from "@/components/page-header";
 import { filePastProspectsWithPool, listTasks, type TaskListRow } from "@/lib/crm/queries";
 
 export const metadata = { title: "Tasks" };
@@ -22,14 +23,6 @@ type TaskSearchParams = Partial<Record<TaskModule, string | string[]>>;
 function startOfToday() {
   const now = new Date();
   return new Date(now.getFullYear(), now.getMonth(), now.getDate());
-}
-
-function formatDue(value: string) {
-  return new Intl.DateTimeFormat("en-US", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "America/New_York",
-  }).format(new Date(value));
 }
 
 function first(value: string | string[] | undefined) {
@@ -57,111 +50,121 @@ function sectionHref(
   return qs ? `/tasks?${qs}` : "/tasks";
 }
 
+function dueLabel(value: string, module: TaskModule) {
+  const due = new Date(value);
+  const time = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" }).format(due);
+  const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "America/New_York" }).format(due);
+  const showTime = time !== "12:00 AM";
+  if (module === "today") return showTime ? `Today, ${time}` : "Today";
+  if (module === "overdue") {
+    const days = Math.max(1, Math.floor((startOfToday().getTime() - due.getTime()) / 86_400_000) + 1);
+    return `${date}, ${days} ${days === 1 ? "day" : "days"} overdue`;
+  }
+  return showTime ? `${date}, ${time}` : date;
+}
+
 function TaskSection({
   title,
   module,
   tasks,
   page,
   pages,
+  currentUserName,
 }: {
   title: string;
   module: TaskModule;
   tasks: TaskListRow[];
   page: number;
   pages: Record<TaskModule, number>;
+  currentUserName: string;
 }) {
   const lastPage = Math.max(1, Math.ceil(tasks.length / PAGE_SIZE));
   const start = (page - 1) * PAGE_SIZE;
   const visible = tasks.slice(start, start + PAGE_SIZE);
   const end = start + visible.length;
+  const tone =
+    module === "overdue" ? "text-red-700" : module === "today" ? "text-signal-700" : "text-slate-500";
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="flex items-center gap-3 border-b border-slate-200 px-5 py-4">
+    <section aria-labelledby={`tasks-${module}`}>
+      <div className="mb-2 flex items-center gap-3 px-1">
         <DatasetHeaderCheckbox ids={visible.map((task) => task.id)} />
-        <h2 className="font-bold">
-          {title}{" "}
-          <span className="font-normal text-slate-400">({tasks.length})</span>
+        <h2 id={`tasks-${module}`} className="font-display text-xl font-semibold text-slate-900">
+          {title}
         </h2>
+        <span className={`font-display text-xl font-semibold ${tone}`}>{tasks.length}</span>
       </div>
-      <div className="divide-y divide-slate-100">
+      <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
         {visible.map((task) => (
-          <article
-            key={task.id}
-            className="grid gap-3 px-5 py-4 sm:grid-cols-[auto_1fr_auto] sm:items-center"
-          >
-            <DatasetCheckbox id={task.id} />
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
+          <article key={task.id} className="group flex items-start gap-3 px-4 py-3">
+            <div className="pt-1">
+              <DatasetCheckbox id={task.id} />
+            </div>
+            {task.status === "open" ? (
+              <form action={updateTaskStatusAction} className="pt-0.5">
+                <input type="hidden" name="taskId" value={task.id} />
+                <input type="hidden" name="status" value="complete" />
+                <button
+                  title="Mark complete"
+                  className="rounded-full text-slate-300 hover:text-emerald-600"
+                >
+                  <Circle aria-hidden className="size-5" />
+                  <span className="sr-only">Mark complete</span>
+                </button>
+              </form>
+            ) : (
+              <CheckCircle2 aria-hidden className="mt-0.5 size-5 shrink-0 text-emerald-600" />
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <Link
                   href={taskRecordHref(task)}
-                  className="font-semibold hover:text-cyan-700"
+                  className={`line-clamp-2 font-semibold hover:text-brand-700 ${task.status === "open" ? "text-slate-900" : "text-slate-500 line-through decoration-slate-300"}`}
                 >
                   {formatTaskHeadline(task.title, task.notes)}
                 </Link>
-                <TaskCalendarSyncControl
-                  taskId={task.id}
-                  syncStatus={task.calendar_sync_status}
-                />
+                <TaskCalendarSyncControl taskId={task.id} syncStatus={task.calendar_sync_status} />
               </div>
-              <p className="mt-1 text-sm text-slate-500">
-                {task.race_name} · {formatDue(task.due_at)} · {task.assignee_name}
+              <p className="mt-0.5 text-sm text-slate-500">
+                <span className={module === "overdue" ? "font-medium text-red-700" : undefined}>
+                  {task.status === "open" ? dueLabel(task.due_at, module) : `${task.status === "complete" ? "Completed" : "Canceled"}`}
+                </span>
+                {task.race_name ? <>, {task.race_name}</> : null}
+                {task.assignee_name && task.assignee_name !== currentUserName ? <>, {task.assignee_name}</> : null}
               </p>
-              {task.notes && formatTaskHeadline(task.title, task.notes) === task.title ? (
-                <p className="mt-1 text-sm">{task.notes}</p>
-              ) : null}
             </div>
             {task.status === "open" ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <form action={updateTaskStatusAction}>
-                  <input type="hidden" name="taskId" value={task.id} />
-                  <input type="hidden" name="status" value="complete" />
-                  <button className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold hover:bg-slate-50">
-                    <CheckCircle2 aria-hidden className="size-4 text-emerald-600" />
-                    Complete
-                  </button>
-                </form>
-                <form action={removeTaskAction}>
-                  <input type="hidden" name="taskId" value={task.id} />
-                  <button
-                    type="submit"
-                    title="Delete task"
-                    className="rounded-lg p-2 text-red-600 hover:bg-red-50"
-                  >
-                    <Ban aria-hidden className="size-4" />
-                    <span className="sr-only">Delete task</span>
-                  </button>
-                </form>
-              </div>
-            ) : (
-              <span className="text-sm capitalize text-slate-500">{task.status}</span>
-            )}
+              <form action={removeTaskAction} className="opacity-60 group-hover:opacity-100">
+                <input type="hidden" name="taskId" value={task.id} />
+                <button type="submit" title="Delete task" className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600">
+                  <Trash2 aria-hidden className="size-4" />
+                  <span className="sr-only">Delete task</span>
+                </button>
+              </form>
+            ) : null}
           </article>
         ))}
-        {tasks.length === 0 ? (
-          <p className="px-5 py-8 text-center text-sm text-slate-500">Nothing here.</p>
-        ) : null}
       </div>
       {tasks.length > PAGE_SIZE ? (
-        <div className={PAGINATION_ROW}>
+        <div className="mt-2 flex items-center justify-between px-1 text-sm">
           <p className="text-slate-500">
-            Showing {start + 1}–{end} of {tasks.length}
+            {start + 1} to {end} of {tasks.length}
           </p>
           <div className="flex gap-2">
             <Link
               href={sectionHref(pages, module, page - 1)}
               aria-disabled={page <= 1}
-              className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-200 px-3 py-2 font-medium aria-disabled:pointer-events-none aria-disabled:opacity-40 sm:flex-none"
+              className={`${ui.buttonSecondary} aria-disabled:pointer-events-none aria-disabled:opacity-40`}
             >
               <ArrowLeft aria-hidden className="size-4" />
-              Previous 10
+              Previous
             </Link>
             <Link
               href={sectionHref(pages, module, page + 1)}
               aria-disabled={page >= lastPage}
-              className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-slate-200 px-3 py-2 font-medium aria-disabled:pointer-events-none aria-disabled:opacity-40 sm:flex-none"
+              className={`${ui.buttonSecondary} aria-disabled:pointer-events-none aria-disabled:opacity-40`}
             >
-              Next 10
+              Next
               <ArrowRight aria-hidden className="size-4" />
             </Link>
           </div>
@@ -170,7 +173,6 @@ function TaskSection({
     </section>
   );
 }
-
 export default async function TasksPage({
   searchParams,
 }: {
@@ -198,7 +200,7 @@ export default async function TasksPage({
     },
     {
       key: "today",
-      title: "Due Today",
+      title: "Today",
       tasks: tasks.filter((task) => {
         const due = new Date(task.due_at);
         return task.status === "open" && due >= today && due < tomorrow;
@@ -225,30 +227,30 @@ export default async function TasksPage({
     ]),
   ) as Record<TaskModule, number>;
 
+  const open = sections.filter((section) => section.key !== "completed");
+  const done = sections.find((section) => section.key === "completed")!;
+  const openCount = open.reduce((sum, section) => sum + section.tasks.length, 0);
+
   return (
-    <div className="space-y-5">
-      <div>
-        <p className="text-sm font-semibold uppercase tracking-wider text-cyan-700">
-          {access.isSuperAdmin
-            ? "All assigned work"
-            : access.assignedOrgIds.length
-              ? "Assigned and in-scope work"
-              : "My assigned work"}
-        </p>
-          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight sm:text-3xl">
-          <Clock3 aria-hidden className="size-7" />
-          Tasks
-        </h1>
-      </div>
+    <div className="mx-auto max-w-4xl space-y-6">
+      <PageHeader
+        title="Tasks"
+        description={
+          openCount
+            ? `${openCount} open ${openCount === 1 ? "task" : "tasks"}${access.isSuperAdmin ? " across the team" : ""}`
+            : "You're all caught up."
+        }
+      />
       <DatasetBulkRoot>
-      <div className="space-y-3">
+      <div className="space-y-6">
       <DatasetBulkBar
         noun="tasks"
         fields={taskBulkFields}
         updateAction={bulkUpdateTasksAction}
       />
-      <div className="grid gap-5 xl:grid-cols-2">
-        {sections.map((section) => (
+      {open
+        .filter((section) => section.tasks.length > 0)
+        .map((section) => (
           <TaskSection
             key={section.key}
             title={section.title}
@@ -256,9 +258,34 @@ export default async function TasksPage({
             tasks={section.tasks}
             page={pages[section.key]}
             pages={pages}
+            currentUserName={access.user.name}
           />
         ))}
-      </div>
+      {openCount === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
+          <CheckCircle2 aria-hidden className="mx-auto size-8 text-emerald-600" />
+          <p className="mt-2 font-semibold text-slate-900">Nothing due</p>
+          <p className="text-sm text-slate-500">New tasks from bookings and leads will show up here.</p>
+        </div>
+      ) : null}
+      {done.tasks.length ? (
+        <details className="group" open={Boolean(params.completed)}>
+          <summary className="flex cursor-pointer list-none items-center gap-2 px-1 text-sm font-semibold text-slate-600 hover:text-slate-900">
+            <ChevronRight aria-hidden className="size-4 transition-transform group-open:rotate-90" />
+            Completed and canceled ({done.tasks.length})
+          </summary>
+          <div className="mt-3">
+            <TaskSection
+              title="Done"
+              module="completed"
+              tasks={done.tasks}
+              page={pages.completed}
+              pages={pages}
+              currentUserName={access.user.name}
+            />
+          </div>
+        </details>
+      ) : null}
       </div>
       </DatasetBulkRoot>
     </div>

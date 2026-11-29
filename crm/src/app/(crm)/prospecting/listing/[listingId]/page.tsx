@@ -63,15 +63,12 @@ export default async function CandidateListingPage({
         Back to candidates
       </Link>
 
-      <header className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <header className="rounded-2xl border border-slate-200 bg-white p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex min-w-0 items-start gap-4">
             <EventLogo url={data.listing.logo_url} name={data.listing.name} size="header" />
             <div className="min-w-0">
-              <p className="text-sm font-semibold uppercase tracking-wider text-cyan-700">
-                Candidate
-              </p>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-950">
+              <h1 className="text-[2rem] font-semibold leading-tight text-slate-900 sm:text-[2.5rem]">
                 {data.listing.name}
               </h1>
               <p className="mt-1 text-sm text-slate-600">
@@ -88,7 +85,7 @@ export default async function CandidateListingPage({
                 {email ? (
                   <span className="inline-flex items-center gap-1">
                     <Mail aria-hidden className="size-4" />
-                    <MailtoLink email={email} className="font-medium text-cyan-700 hover:text-cyan-900" />
+                    <MailtoLink email={email} className="font-medium text-brand-700 hover:text-brand-900" />
                   </span>
                 ) : null}
               </div>

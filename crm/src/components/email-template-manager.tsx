@@ -115,7 +115,7 @@ export function EmailTemplateManager({
   }
 
   return (
-    <section id="email-templates" className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+    <section id="email-templates" className="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-slate-950">Email templates</h2>
@@ -189,7 +189,7 @@ export function EmailTemplateManager({
               type="button"
               title={item.label}
               onClick={() => insertPlaceholder(item.key)}
-              className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-cyan-600 hover:bg-cyan-50"
+              className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-brand-600 hover:bg-brand-50"
             >
               {`{{${item.key}}}`}
             </button>
@@ -221,7 +221,7 @@ export function EmailTemplateManager({
           type="button"
           disabled={busy !== null}
           onClick={() => void saveTemplate()}
-          className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 disabled:opacity-60"
+          className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
         >
           {busy === "save" ? "Saving…" : "Save template"}
         </button>

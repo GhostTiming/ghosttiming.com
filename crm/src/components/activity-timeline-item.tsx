@@ -51,7 +51,7 @@ function EmailActivityBody({ body }: { body: string }) {
   const summary = parsed.subject ?? "View email";
   return (
     <details className="group mt-1">
-      <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-cyan-700 hover:text-cyan-900 [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center gap-2 text-sm font-semibold text-brand-700 hover:text-brand-900 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 truncate">{summary}</span>
         <ChevronDown
           aria-hidden
@@ -61,33 +61,33 @@ function EmailActivityBody({ body }: { body: string }) {
       <div className="mt-2 space-y-2 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
         <dl className="grid gap-1">
           <div>
-            <dt className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <dt className="text-xs font-semibold text-slate-500">
               Subject
             </dt>
             <dd>{parsed.subject ?? "(none)"}</dd>
           </div>
           {parsed.from ? (
             <div>
-              <dt className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <dt className="text-xs font-semibold text-slate-500">
                 From
               </dt>
-              <dd><AddressListMailto value={parsed.from} className="text-cyan-700 underline hover:text-cyan-900" /></dd>
+              <dd><AddressListMailto value={parsed.from} className="text-brand-700 underline hover:text-brand-900" /></dd>
             </div>
           ) : null}
           {parsed.to ? (
             <div>
-              <dt className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <dt className="text-xs font-semibold text-slate-500">
                 To
               </dt>
-              <dd><AddressListMailto value={parsed.to} className="text-cyan-700 underline hover:text-cyan-900" /></dd>
+              <dd><AddressListMailto value={parsed.to} className="text-brand-700 underline hover:text-brand-900" /></dd>
             </div>
           ) : null}
           {parsed.cc ? (
             <div>
-              <dt className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <dt className="text-xs font-semibold text-slate-500">
                 Cc
               </dt>
-              <dd><AddressListMailto value={parsed.cc} className="text-cyan-700 underline hover:text-cyan-900" /></dd>
+              <dd><AddressListMailto value={parsed.cc} className="text-brand-700 underline hover:text-brand-900" /></dd>
             </div>
           ) : null}
         </dl>
@@ -112,7 +112,7 @@ export function ActivityTimelineItem({
   const email = isEmailTimelineActivity(activity);
   const meeting = parseMeetingMetadata(activity.metadata);
   return (
-    <article className={`border-l-2 pl-4 ${gmail ? "border-blue-400" : "border-cyan-200"}`}>
+    <article className={`border-l-2 pl-4 ${gmail ? "border-blue-400" : "border-brand-200"}`}>
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <strong>{timelineLabel(activity)}</strong>
         {gmail ? (
@@ -136,7 +136,7 @@ export function ActivityTimelineItem({
         {replyHref ? (
           <a
             href={replyHref}
-            className="text-xs font-semibold text-cyan-700 hover:text-cyan-900"
+            className="text-xs font-semibold text-brand-700 hover:text-brand-900"
           >
             Reply
           </a>
@@ -151,7 +151,7 @@ export function ActivityTimelineItem({
             {meeting.attendees.length ? (
               <AddressListMailto
                 value={meeting.attendees.join(", ")}
-                className="text-cyan-700 underline hover:text-cyan-900"
+                className="text-brand-700 underline hover:text-brand-900"
               />
             ) : (
               "Organizer only"
@@ -163,7 +163,7 @@ export function ActivityTimelineItem({
                 href={meeting.hangoutLink}
                 target="_blank"
                 rel="noreferrer"
-                className="font-semibold text-cyan-700 hover:text-cyan-900"
+                className="font-semibold text-brand-700 hover:text-brand-900"
               >
                 Google Meet
               </a>
@@ -175,7 +175,7 @@ export function ActivityTimelineItem({
                 href={meeting.htmlLink}
                 target="_blank"
                 rel="noreferrer"
-                className="text-cyan-700 underline hover:text-cyan-900"
+                className="text-brand-700 underline hover:text-brand-900"
               >
                 Open calendar event
               </a>
@@ -186,7 +186,7 @@ export function ActivityTimelineItem({
           ) : null}
           {meeting.wrapUp ? (
             <div className="rounded-lg bg-slate-50 p-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <p className="text-xs font-semibold text-slate-500">
                 Wrap-up
               </p>
               <p className="mt-1 font-medium">{wrapUpLabel(meeting.wrapUp)}</p>

@@ -40,7 +40,7 @@ export function SetupStep({
   }, [id]);
 
   return (
-    <section id={id} className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <section id={id} className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white">
       <details ref={ref} className="group/step">
         <summary className="flex cursor-pointer list-none items-center gap-4 px-5 py-4 [&::-webkit-details-marker]:hidden">
           <span

@@ -71,7 +71,7 @@ export function CollapsibleCard({
       className={`scroll-mt-32 ${
         nested
           ? "rounded-xl border border-slate-200 bg-white"
-          : "rounded-xl border border-slate-200 bg-white shadow-sm"
+          : "rounded-xl border border-slate-200 bg-white"
       }`}
     >
       <details

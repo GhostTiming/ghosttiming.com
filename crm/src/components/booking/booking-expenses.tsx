@@ -105,7 +105,7 @@ function ExpenseRow({ bookingId, expense }: { bookingId: string; expense: Bookin
           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
             {expense.spentOn ? <span>{shortDay(expense.spentOn)}</span> : null}
             {expense.hasReceipt ? (
-              <a href={receiptUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-cyan-700 hover:underline">
+              <a href={receiptUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline">
                 {expense.receiptMime === "application/pdf" ? <FileText className="size-3" /> : <Paperclip className="size-3" />}
                 Receipt
               </a>
@@ -135,7 +135,7 @@ function ExpenseRow({ bookingId, expense }: { bookingId: string; expense: Bookin
                 <button
                   type="button"
                   onClick={() => fileInput.current?.click()}
-                  className="inline-flex items-center gap-1 font-semibold text-slate-500 hover:text-cyan-700"
+                  className="inline-flex items-center gap-1 font-semibold text-slate-500 hover:text-brand-700"
                 >
                   <Camera className="size-3" /> Add receipt
                 </button>
@@ -244,8 +244,8 @@ export function BookingExpenses({
                 onClick={() => setCategory(option.value)}
                 className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
                   category === option.value
-                    ? "bg-cyan-700 text-white"
-                    : "bg-white text-slate-600 ring-1 ring-slate-200 hover:ring-cyan-600"
+                    ? "bg-brand-700 text-white"
+                    : "bg-white text-slate-600 ring-1 ring-slate-200 hover:ring-brand-600"
                 }`}
               >
                 <span aria-hidden>{option.emoji}</span> {option.label}
@@ -286,7 +286,7 @@ export function BookingExpenses({
               className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
             />
           </label>
-          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-sm text-slate-600 hover:border-cyan-600">
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-sm text-slate-600 hover:border-brand-600">
             <Camera aria-hidden className="size-4 text-slate-400" />
             <span className="min-w-0 flex-1 truncate">{fileName ?? "Add a receipt photo or PDF"}</span>
             <input
@@ -299,7 +299,7 @@ export function BookingExpenses({
           </label>
           {error ? <p className="text-xs text-red-700" role="alert">{error}</p> : null}
           <div className="flex items-center gap-2">
-            <PendingSubmitButton className="rounded-lg bg-cyan-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-cyan-800" pendingLabel="Saving…">
+            <PendingSubmitButton className="rounded-lg bg-brand-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-800" pendingLabel="Saving…">
               Save expense
             </PendingSubmitButton>
             <button type="button" onClick={() => { setAdding(false); setError(null); }} className="px-2 py-1.5 text-sm font-semibold text-slate-500">
@@ -311,7 +311,7 @@ export function BookingExpenses({
         <button
           type="button"
           onClick={() => setAdding(true)}
-          className="mt-2 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-semibold text-cyan-700 hover:bg-cyan-50"
+          className="mt-2 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-semibold text-brand-700 hover:bg-brand-50"
         >
           <Plus aria-hidden className="size-3.5" /> Add expense
         </button>

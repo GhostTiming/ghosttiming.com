@@ -1,4 +1,4 @@
-import { Eye, Shield } from "lucide-react";
+import { Eye } from "lucide-react";
 import {
   grantOrgAccessAction,
   removeOrgMembershipAction,
@@ -95,17 +95,10 @@ export default async function AdminPage() {
   return (
     <div className="space-y-6">
       <header>
-        <p className="text-sm font-semibold uppercase tracking-wider text-cyan-700">
-          Access control
-        </p>
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-slate-950 sm:text-3xl">
-          <Shield aria-hidden className="size-7 sm:size-8" />
-          Admin
+        <h1 className="text-[2rem] font-semibold leading-tight text-slate-900 sm:text-[2.5rem]">
+Admin
         </h1>
-        <p className="mt-1 text-slate-600">
-          Super admins can grant org-scoped CRM access. Chris should be an org
-          admin; Seth an org user. They should not be added to CRM_ADMIN_EMAILS.
-        </p>
+        <p className="mt-0.5 text-[15px] text-slate-600">Who can use the CRM and what each person can see.</p>
         {access.viewingAs ? (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
             <p>
@@ -127,7 +120,7 @@ export default async function AdminPage() {
 
       <SyncRaceRosterPanel />
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section className="rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="text-lg font-bold text-slate-950">Grant access by email</h2>
         <p className="mt-1 text-sm text-slate-500">
           If the person has already signed in, this assigns the membership. If
@@ -156,7 +149,7 @@ export default async function AdminPage() {
             </select>
           </label>
           <div className="flex items-end">
-            <PendingSubmitButton className="w-full rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white">
+            <PendingSubmitButton className="w-full rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white">
               Grant access
             </PendingSubmitButton>
           </div>
@@ -184,7 +177,7 @@ export default async function AdminPage() {
       <section className={DESKTOP_TABLE}>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1080px] text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+            <thead className="bg-slate-50 text-xs text-slate-500">
               <tr>
                 <th className="px-4 py-3">User</th>
                 <th className="px-4 py-3">Global role</th>
@@ -227,7 +220,7 @@ export default async function AdminPage() {
                           <span className="text-xs text-slate-400">You</span>
                         ) : (
                           <PendingSubmitButton
-                            className="text-sm font-semibold text-cyan-700"
+                            className="text-sm font-semibold text-brand-700"
                             pendingLabel="Saving…"
                           >
                             {crmUser.is_active ? "Deactivate" : "Activate"}
@@ -261,7 +254,7 @@ export default async function AdminPage() {
                                   <option value="org_admin">Org admin</option>
                                   <option value="org_user">Org user</option>
                                 </select>
-                                <PendingSubmitButton className="text-xs font-semibold text-cyan-700">
+                                <PendingSubmitButton className="text-xs font-semibold text-brand-700">
                                   Save
                                 </PendingSubmitButton>
                               </form>
@@ -323,7 +316,7 @@ export default async function AdminPage() {
                         <form action={startViewAsUserAction}>
                           <input type="hidden" name="userId" value={crmUser.id} />
                           <PendingSubmitButton
-                            className="inline-flex items-center gap-1 text-sm font-semibold text-cyan-700"
+                            className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700"
                             pendingLabel="Starting…"
                           >
                             <Eye aria-hidden className="size-3.5" />
@@ -374,7 +367,7 @@ function AdminUserCard({
   );
   const availableOrgs = organizations.filter((org) => !assignedIds.has(org.id));
   return (
-    <article className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <article className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
       <div>
         <p className="font-semibold text-slate-950">{crmUser.name}</p>
         <p className="text-xs text-slate-500">{crmUser.email}</p>
@@ -390,13 +383,13 @@ function AdminUserCard({
         {crmUser.id === accessUserId ? (
           <span className="text-xs text-slate-400">You</span>
         ) : (
-          <PendingSubmitButton className="text-sm font-semibold text-cyan-700" pendingLabel="Saving…">
+          <PendingSubmitButton className="text-sm font-semibold text-brand-700" pendingLabel="Saving…">
             {crmUser.is_active ? "Deactivate" : "Activate"}
           </PendingSubmitButton>
         )}
       </form>
       <div>
-        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Organizations</p>
+        <p className="text-xs font-semibold text-slate-500">Organizations</p>
         {crmUser.memberships.length ? (
           <ul className="mt-2 space-y-2">
             {crmUser.memberships.map((membership) => (
@@ -414,7 +407,7 @@ function AdminUserCard({
                       <option value="org_admin">Org admin</option>
                       <option value="org_user">Org user</option>
                     </select>
-                    <PendingSubmitButton className="text-xs font-semibold text-cyan-700">
+                    <PendingSubmitButton className="text-xs font-semibold text-brand-700">
                       Save
                     </PendingSubmitButton>
                   </form>
@@ -467,7 +460,7 @@ function AdminUserCard({
         <form action={startViewAsUserAction}>
           <input type="hidden" name="userId" value={crmUser.id} />
           <PendingSubmitButton
-            className="inline-flex items-center gap-1 text-sm font-semibold text-cyan-700"
+            className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700"
             pendingLabel="Starting…"
           >
             <Eye aria-hidden className="size-3.5" />

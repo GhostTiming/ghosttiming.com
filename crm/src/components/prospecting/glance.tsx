@@ -55,12 +55,12 @@ export function ProspectGlance({
     <FormSaveFailedContext.Provider value={saveFailed}>
     <form
       action={submit}
-      className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+      className="rounded-2xl border border-slate-200 bg-white p-4"
     >
       <input type="hidden" name="prospectId" value={prospectId} />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
+          <h2 className="text-sm font-semibold text-slate-500">
             At a glance
           </h2>
           <p className="mt-1 text-sm text-slate-600">
@@ -68,7 +68,7 @@ export function ProspectGlance({
             {touchCount === 1 ? "touch" : "touches"}
           </p>
         </div>
-        <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 disabled:opacity-60">
+        <PendingSubmitButton className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60">
           Save steps
         </PendingSubmitButton>
       </div>
@@ -81,7 +81,7 @@ export function ProspectGlance({
       <div className="mt-4 border-b border-slate-200 pb-4">
         <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <p className="text-xs font-semibold text-slate-500">
               Last step
             </p>
             <p className="mt-1 text-sm font-medium text-slate-950">
@@ -103,7 +103,7 @@ export function ProspectGlance({
       </div>
 
       <div className="border-b border-slate-200 py-4">
-        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+        <p className="text-xs font-semibold text-slate-500">
           Next step
         </p>
         <div className="mt-2 grid gap-3 sm:grid-cols-[12rem_minmax(0,1fr)]">

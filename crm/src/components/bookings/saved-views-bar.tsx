@@ -99,7 +99,7 @@ export function SavedViewsBar({
             <button
               type="button"
               onClick={() => setSaving((open) => !open)}
-              className="inline-flex items-center gap-1 rounded-lg bg-cyan-700 px-3 py-1.5 font-semibold text-white hover:bg-cyan-800"
+              className="inline-flex items-center gap-1 rounded-lg bg-brand-700 px-3 py-1.5 font-semibold text-white hover:bg-brand-800"
             >
               <Bookmark aria-hidden className="size-3.5" /> Save view
             </button>
@@ -126,7 +126,7 @@ export function SavedViewsBar({
 
       {saving && !savedMatch && !builtInMatch ? (
         <form
-          className="flex flex-wrap items-center gap-2 rounded-xl border border-cyan-200 bg-cyan-50 px-3 py-2 text-sm"
+          className="flex flex-wrap items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3 py-2 text-sm"
           action={save}
         >
           <input type="hidden" name="page" value="bookings" />
@@ -139,13 +139,13 @@ export function SavedViewsBar({
             maxLength={60}
             autoFocus
             placeholder="Name this view, e.g. Run 4 a Cause 2027"
-            className="min-w-[14rem] flex-1 rounded-lg border border-cyan-300 bg-white px-3 py-1.5"
+            className="min-w-[14rem] flex-1 rounded-lg border border-brand-300 bg-white px-3 py-1.5"
           />
-          <label className="inline-flex items-center gap-1.5 font-medium text-cyan-950">
-            <input type="checkbox" name="makeDefault" className="size-4 rounded border-cyan-400" />
+          <label className="inline-flex items-center gap-1.5 font-medium text-brand-950">
+            <input type="checkbox" name="makeDefault" className="size-4 rounded border-brand-400" />
             Open Bookings to this view
           </label>
-          <PendingSubmitButton className="rounded-lg bg-cyan-700 px-3 py-1.5 font-semibold text-white">Save</PendingSubmitButton>
+          <PendingSubmitButton className="rounded-lg bg-brand-700 px-3 py-1.5 font-semibold text-white">Save</PendingSubmitButton>
           <button type="button" onClick={() => setSaving(false)} className="px-2 py-1.5 font-semibold text-slate-500">Cancel</button>
         </form>
       ) : null}

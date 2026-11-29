@@ -32,7 +32,7 @@ function Segment({
       aria-pressed={active}
       onClick={onClick}
       className={`shrink-0 rounded-md px-3 py-1.5 text-sm font-semibold transition ${
-        active ? "bg-white text-slate-950 shadow-sm" : "text-slate-600 hover:text-slate-950"
+        active ? "bg-white text-slate-950" : "text-slate-600 hover:text-slate-950"
       }`}
     >
       {children}
@@ -74,7 +74,7 @@ export function BookingListToolbar({
   const yearOptions = [...new Set([...years, currentYear])].sort((a, b) => b - a);
 
   return (
-    <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+    <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3 sm:p-4">
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex max-w-full overflow-x-auto rounded-lg bg-slate-100 p-1" role="group" aria-label="Race date">
           <Segment active={filters.when === "upcoming"} onClick={() => setWhen("upcoming")}>Upcoming</Segment>

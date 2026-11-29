@@ -199,7 +199,7 @@ export function CatalogMatchControls({
               <form action={matchAction}>
                 {entityFields()}
                 <input type="hidden" name="listingId" value={listing.id} />
-                <PendingSubmitButton className="rounded-md bg-cyan-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-cyan-800 disabled:opacity-60">
+                <PendingSubmitButton className="rounded-md bg-brand-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60">
                   Match
                 </PendingSubmitButton>
               </form>

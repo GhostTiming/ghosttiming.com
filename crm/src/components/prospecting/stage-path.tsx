@@ -51,7 +51,7 @@ export function ProspectStagePath({
         pipeline="prospect"
         variant={variant}
         ariaLabel="Prospect stage"
-        hint="Select a stage, then apply. Outcomes sit at the end of the bar."
+        hint=""
         onSubmit={(event) => {
           const next = new FormData(event.currentTarget).get("stageKey");
           if (next === "closed_lost" && !closeLost) {
@@ -76,7 +76,7 @@ export function ProspectStagePath({
           <button
             type="button"
             onClick={() => setConvertOpen(true)}
-            className="text-sm font-semibold text-cyan-700 hover:text-cyan-900"
+            className="text-sm font-semibold text-brand-700 hover:text-brand-900"
           >
             Convert to booking
           </button>

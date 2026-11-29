@@ -92,8 +92,8 @@ function GenderChips({
             onClick={() => onChange(toggleRaceGender(value, gender))}
             className={`rounded-md font-semibold ${compact ? "min-w-8 px-1.5 py-1 text-xs" : "px-2.5 py-1 text-xs"} ${
               selected
-                ? "bg-cyan-700 text-white"
-                : "border border-slate-300 bg-white text-slate-600 hover:border-cyan-600"
+                ? "bg-brand-700 text-white"
+                : "border border-slate-300 bg-white text-slate-600 hover:border-brand-600"
             }`}
           >
             {compact ? SHORT_LABEL[gender] : LONG_LABEL[gender]}
@@ -129,21 +129,21 @@ function WinnerCounts({
   }
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Winners</span>
+      <span className="mr-1 text-xs font-semibold text-slate-500">Winners</span>
       {RACE_GENDERS.map((gender) => {
         const selected = award.genders.includes(gender);
         return (
           <span
             key={gender}
             className={`inline-flex items-center overflow-hidden rounded-md border ${
-              selected ? "border-cyan-600 bg-cyan-50" : "border-slate-300 bg-white"
+              selected ? "border-brand-600 bg-brand-50" : "border-slate-300 bg-white"
             }`}
           >
             <button
               type="button"
               aria-pressed={selected}
               onClick={() => toggle(gender)}
-              className={`px-2 py-1 text-xs font-semibold ${selected ? "text-cyan-900" : "text-slate-500 hover:text-slate-900"}`}
+              className={`px-2 py-1 text-xs font-semibold ${selected ? "text-brand-900" : "text-slate-500 hover:text-slate-900"}`}
             >
               {LONG_LABEL[gender]}
             </button>
@@ -156,7 +156,7 @@ function WinnerCounts({
                 placeholder="#"
                 value={award.winners?.[gender] ?? ""}
                 onChange={(event) => setCount(gender, event.target.value)}
-                className="w-11 border-l border-cyan-200 bg-white px-1.5 py-1 text-sm tabular-nums"
+                className="w-11 border-l border-brand-200 bg-white px-1.5 py-1 text-sm tabular-nums"
               />
             ) : null}
           </span>
@@ -181,7 +181,7 @@ function BasisToggle({
           type="button"
           aria-pressed={value === basis}
           onClick={() => onChange(value === basis ? null : basis)}
-          className={`rounded px-2 py-1 ${value === basis ? "bg-white text-slate-950 shadow-sm" : "text-slate-500 hover:text-slate-900"}`}
+          className={`rounded px-2 py-1 ${value === basis ? "bg-white text-slate-950" : "text-slate-500 hover:text-slate-900"}`}
         >
           {basis === "gun" ? "Gun time" : "Chip time"}
         </button>
@@ -307,7 +307,7 @@ export function RaceScoringEditor({
                 </div>
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                   <WinnerCounts award={award} onChange={(patch) => patchAward(index, patch)} />
-                  <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
                     Ages
                     <input
                       type="number"
@@ -346,7 +346,7 @@ export function RaceScoringEditor({
                   key={preset.label}
                   type="button"
                   onClick={() => update({ awards: [...state.awards, newAward(preset.title, preset.minAge)] })}
-                  className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-cyan-600 hover:text-cyan-800"
+                  className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-brand-600 hover:text-brand-800"
                 >
                   <Plus aria-hidden className="size-3" /> {preset.label}
                 </button>
@@ -354,7 +354,7 @@ export function RaceScoringEditor({
               <button
                 type="button"
                 onClick={() => update({ awards: [...state.awards, newAward()] })}
-                className="inline-flex items-center gap-1 rounded-full border border-dashed border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:border-cyan-600 hover:text-cyan-800"
+                className="inline-flex items-center gap-1 rounded-full border border-dashed border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:border-brand-600 hover:text-brand-800"
               >
                 <Plus aria-hidden className="size-3" /> Other award
               </button>
@@ -404,7 +404,7 @@ export function RaceScoringEditor({
 
             {realBands.length ? (
               <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                <div className="hidden grid-cols-[minmax(0,1fr)_9.5rem_4.5rem_2rem] gap-3 border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 sm:grid">
+                <div className="hidden grid-cols-[minmax(0,1fr)_9.5rem_4.5rem_2rem] gap-3 border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-[11px] font-semibold text-slate-500 sm:grid">
                   <span>Who</span>
                   <span>Ages</span>
                   <span>Winners</span>

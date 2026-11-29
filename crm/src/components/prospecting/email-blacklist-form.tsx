@@ -85,7 +85,7 @@ export function EmailBlacklistForm() {
         </label>
         <div className="flex items-end">
           <PendingSubmitButton
-            className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
             pendingLabel="Saving…"
           >
             Add
@@ -97,7 +97,7 @@ export function EmailBlacklistForm() {
           </p>
         ) : null}
         {status ? (
-          <p className="text-sm text-cyan-800 sm:col-span-4" role="status">
+          <p className="text-sm text-brand-800 sm:col-span-4" role="status">
             {status}
           </p>
         ) : null}

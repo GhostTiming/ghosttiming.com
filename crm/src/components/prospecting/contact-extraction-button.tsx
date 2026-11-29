@@ -113,19 +113,20 @@ export function ContactExtractionButton() {
 
   const isRunning = status.kind === "running";
   return (
-    <div className="flex flex-col items-start gap-2 sm:items-end">
+    <div className="relative flex flex-col items-start sm:items-end">
       <button
         type="button"
         onClick={processNewLeads}
         disabled={isRunning}
-        className="inline-flex items-center gap-2 rounded-lg bg-cyan-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-cyan-700 disabled:cursor-wait disabled:opacity-70"
+        title="Find contact details on new listings (runs in this browser)"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 hover:border-slate-400 hover:bg-slate-50 disabled:cursor-wait disabled:opacity-70"
       >
         <span className={isRunning ? "animate-spin" : ""}>
           <RefreshCw aria-hidden className="size-4" />
         </span>
-        {isRunning ? "Updating prospect data…" : "Process New Leads"}
+        {isRunning ? "Updating prospect data…" : "Process new leads"}
       </button>
-      <p className="min-h-5 text-xs text-slate-600" aria-live="polite">
+      <p className="absolute right-0 top-full mt-1 whitespace-nowrap text-xs text-slate-600 empty:hidden" aria-live="polite">
         {status.kind === "running"
           ? `${status.processed} / ${status.total} races · ${status.contacts} contacts`
           : status.kind === "done"
@@ -134,7 +135,7 @@ export function ContactExtractionButton() {
               : "Everything is already up to date."
             : status.kind === "error"
               ? status.message
-              : "Runs in this browser and saves results to Neon."}
+              : ""}
       </p>
     </div>
   );

@@ -58,23 +58,26 @@ export function HeaderMoreNav({
   if (!items.length) return null;
 
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className="relative flex">
       <button
         type="button"
         aria-expanded={open}
         aria-haspopup="menu"
         onClick={() => setOpen((current) => !current)}
-        className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-white/10 ${
-          active ? "bg-white/10 text-white" : "text-slate-200"
+        className={`relative flex h-full items-center gap-1 px-3 text-[15px] font-medium transition-colors ${
+          active ? "text-white" : "text-slate-400 hover:text-white"
         }`}
       >
         More
         <ChevronDown aria-hidden className="size-4" />
+        {active ? (
+          <span aria-hidden className="absolute inset-x-3 bottom-0 h-[3px] rounded-t-sm bg-signal-500" />
+        ) : null}
       </button>
       {open ? (
         <div
           role="menu"
-          className="absolute left-0 z-50 mt-2 min-w-52 rounded-xl border border-slate-200 bg-white py-1 text-slate-950 shadow-xl"
+          className="absolute left-0 top-full z-50 mt-1 min-w-52 rounded-xl border border-slate-200 bg-white py-1 text-slate-900 shadow-lg"
         >
           {items.map((item) => {
             const Icon = item.icon;
@@ -86,7 +89,7 @@ export function HeaderMoreNav({
                 role="menuitem"
                 onClick={() => setOpen(false)}
                 className={`flex items-center gap-2 px-3 py-2 text-sm hover:bg-slate-50 ${
-                  isActive ? "font-semibold text-cyan-800" : "text-slate-800"
+                  isActive ? "font-semibold text-brand-800" : "text-slate-800"
                 }`}
               >
                 <Icon aria-hidden className="size-4" />

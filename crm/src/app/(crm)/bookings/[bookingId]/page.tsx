@@ -678,13 +678,13 @@ export default async function BookingDetailPage({
         <ArrowLeft className="size-4" /> Bookings
       </Link>
 
-      <header className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <header className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <div className="flex flex-wrap items-start justify-between gap-4 p-5 sm:p-6">
           <div className="flex min-w-0 items-center gap-4">
             <EventLogo url={booking.logo_url} name={booking.event_name} size="header" />
             <div className="min-w-0">
-              <h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
-                <Link href={`/events/${booking.event_id}`} className="hover:text-cyan-700">
+              <h1 className="text-[2rem] font-semibold leading-tight text-slate-900 sm:text-[2.5rem]">
+                <Link href={`/events/${booking.event_id}`} className="hover:text-brand-700">
                   {booking.event_name}
                 </Link>
               </h1>
@@ -761,7 +761,7 @@ export default async function BookingDetailPage({
         {/* Checklist: first on phones, top of the right column on desktop. */}
         <section
           aria-labelledby="readiness-title"
-          className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-start-2 lg:row-start-1"
+          className="rounded-2xl border border-slate-200 bg-white p-5 lg:col-start-2 lg:row-start-1"
         >
           <div className="flex items-baseline justify-between gap-3">
             <h2 id="readiness-title" className="text-base font-bold text-slate-950">Ready for race day</h2>
@@ -771,7 +771,7 @@ export default async function BookingDetailPage({
           </div>
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
             <div
-              className={`h-full rounded-full ${readyCount === readiness.length ? "bg-emerald-500" : "bg-cyan-600"}`}
+              className={`h-full rounded-full ${readyCount === readiness.length ? "bg-emerald-500" : "bg-brand-600"}`}
               style={{ width: `${Math.round((readyCount / readiness.length) * 100)}%` }}
             />
           </div>
@@ -824,11 +824,11 @@ export default async function BookingDetailPage({
               ])}
               view={(
                 <dl className="grid gap-4 text-sm sm:grid-cols-2">
-                  <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Date and start</dt><dd className="mt-0.5 font-medium text-slate-950">{formatDate(booking.race_date, true)}</dd></div>
-                  <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Registration</dt><dd className="mt-0.5">{booking.registration_url ? <ExternalHref className="font-medium text-cyan-700 hover:underline" href={booking.registration_url}>Open registration page</ExternalHref> : <span className="text-slate-400">Not set</span>}</dd></div>
-                  <div className="sm:col-span-2"><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Address</dt><dd className="mt-0.5 font-medium text-slate-950">{booking.location || <span className="text-slate-400">Not set</span>}</dd></div>
+                  <div><dt className="text-xs font-semibold text-slate-500">Date and start</dt><dd className="mt-0.5 font-medium text-slate-950">{formatDate(booking.race_date, true)}</dd></div>
+                  <div><dt className="text-xs font-semibold text-slate-500">Registration</dt><dd className="mt-0.5">{booking.registration_url ? <ExternalHref className="font-medium text-brand-700 hover:underline" href={booking.registration_url}>Open registration page</ExternalHref> : <span className="text-slate-400">Not set</span>}</dd></div>
+                  <div className="sm:col-span-2"><dt className="text-xs font-semibold text-slate-500">Address</dt><dd className="mt-0.5 font-medium text-slate-950">{booking.location || <span className="text-slate-400">Not set</span>}</dd></div>
                   {booking.timezone && booking.timezone !== "America/New_York" ? (
-                    <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Timezone</dt><dd className="mt-0.5 font-medium text-slate-950">{booking.timezone}</dd></div>
+                    <div><dt className="text-xs font-semibold text-slate-500">Timezone</dt><dd className="mt-0.5 font-medium text-slate-950">{booking.timezone}</dd></div>
                   ) : null}
                 </dl>
               )}
@@ -846,7 +846,7 @@ export default async function BookingDetailPage({
                 <label className={labelClass}>State<input name="state" defaultValue={booking.state_override ?? ""} placeholder={booking.state ?? ""} className={inputClass} /></label>
                 <label className={labelClass}>ZIP code<input name="zipcode" defaultValue={booking.zipcode_override ?? ""} placeholder={booking.zipcode ?? ""} className={inputClass} /></label>
                 <p className="text-xs text-slate-500 sm:col-span-2">Grey text is what the online listing says. Type over it only to override.</p>
-                <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 sm:col-span-2 sm:justify-self-start">Save event</PendingSubmitButton>
+                <PendingSubmitButton className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 sm:col-span-2 sm:justify-self-start">Save event</PendingSubmitButton>
               </form>
             </InlineEdit>
 
@@ -884,7 +884,7 @@ export default async function BookingDetailPage({
                   <form action={resyncBookingCatalogRacesAction}>
                     <input type="hidden" name="bookingId" value={booking.id} />
                     <input type="hidden" name="occurrenceId" value={booking.occurrence_id} />
-                    <PendingSubmitButton pendingLabel="Refreshing…" className="font-semibold text-cyan-700 hover:text-cyan-900 disabled:opacity-60">
+                    <PendingSubmitButton pendingLabel="Refreshing…" className="font-semibold text-brand-700 hover:text-brand-900 disabled:opacity-60">
                       Refresh date, location and distances
                     </PendingSubmitButton>
                   </form>
@@ -895,7 +895,7 @@ export default async function BookingDetailPage({
                   <span className="text-slate-600">Not in the online catalog.</span>
                   <form action={restoreBookingCatalogMatchAction}>
                     <input type="hidden" name="bookingId" value={booking.id} />
-                    <PendingSubmitButton pendingLabel="Opening…" className="font-semibold text-cyan-700 hover:text-cyan-900 disabled:opacity-60">
+                    <PendingSubmitButton pendingLabel="Opening…" className="font-semibold text-brand-700 hover:text-brand-900 disabled:opacity-60">
                       Match an online listing
                     </PendingSubmitButton>
                   </form>
@@ -915,7 +915,7 @@ export default async function BookingDetailPage({
                 </div>
               )}
               {booking.source_prospect_id && access.canAccessProspecting ? (
-                <Link href={`/prospecting/${booking.source_prospect_id}`} className="mt-3 inline-block text-sm font-semibold text-cyan-700 hover:text-cyan-900">
+                <Link href={`/prospecting/${booking.source_prospect_id}`} className="mt-3 inline-block text-sm font-semibold text-brand-700 hover:text-brand-900">
                   Original lead history
                 </Link>
               ) : null}
@@ -978,7 +978,7 @@ export default async function BookingDetailPage({
                           {race.duration_override_minutes ?? race.estimated_duration_minutes ?? "?"} min
                         </span>
                       </span>
-                      <span className="shrink-0 text-sm font-semibold text-cyan-700 group-open/race:hidden">Edit</span>
+                      <span className="shrink-0 text-sm font-semibold text-brand-700 group-open/race:hidden">Edit</span>
                       <span className="hidden shrink-0 text-sm font-semibold text-slate-500 group-open/race:inline">Close</span>
                     </summary>
                     <div className="border-t border-slate-100 bg-slate-50/50 px-4 py-4">
@@ -1014,7 +1014,7 @@ export default async function BookingDetailPage({
                             flat
                           />
                         </div>
-                        <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 sm:justify-self-start">Save race</PendingSubmitButton>
+                        <PendingSubmitButton className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 sm:justify-self-start">Save race</PendingSubmitButton>
                       </form>
                       <form action={deleteOccurrenceRaceAction} className="mt-3 text-right">
                         <input type="hidden" name="bookingId" value={booking.id} />
@@ -1033,7 +1033,7 @@ export default async function BookingDetailPage({
               ) : null}
               <li>
                 <details className="bg-white">
-                  <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold text-cyan-800 hover:bg-cyan-50 [&::-webkit-details-marker]:hidden">
+                  <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold text-brand-800 hover:bg-brand-50 [&::-webkit-details-marker]:hidden">
                     <Plus aria-hidden className="size-4" /> Add a race
                   </summary>
                   <form action={saveOccurrenceRaceAction} className="grid gap-3 border-t border-slate-100 bg-slate-50/50 px-4 py-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -1045,7 +1045,7 @@ export default async function BookingDetailPage({
                     <div className="sm:col-span-2 xl:col-span-4">
                       <RaceScoringEditor flat />
                     </div>
-                    <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 sm:justify-self-start">Add race</PendingSubmitButton>
+                    <PendingSubmitButton className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 sm:justify-self-start">Add race</PendingSubmitButton>
                   </form>
                 </details>
               </li>
@@ -1088,7 +1088,7 @@ export default async function BookingDetailPage({
                   </label>
                 )}
               />
-              <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800">
+              <PendingSubmitButton className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800">
                 Save schedule
               </PendingSubmitButton>
             </form>
@@ -1152,7 +1152,7 @@ export default async function BookingDetailPage({
                   Hardware event name
                   <input name="hardwareEventName" defaultValue={booking.hardware_event_name ?? ""} placeholder="e.g. WTT3K" className={inputClass} />
                 </label>
-                <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800">
+                <PendingSubmitButton className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800">
                   Save
                 </PendingSubmitButton>
               </form>
@@ -1169,7 +1169,7 @@ export default async function BookingDetailPage({
                             {point.hardware_point_name ? <span className="text-slate-500"> · {point.hardware_point_name}</span> : null}
                             {point.notes ? <span className="block truncate text-slate-500">{point.notes}</span> : null}
                           </span>
-                          <span className="text-sm font-semibold text-cyan-700 group-open/point:hidden">Edit</span>
+                          <span className="text-sm font-semibold text-brand-700 group-open/point:hidden">Edit</span>
                         </summary>
                         <div className="border-t border-slate-100 bg-slate-50/50 px-4 py-3">
                           <form action={saveCoursePointAction} className="grid gap-3 sm:grid-cols-3">
@@ -1179,7 +1179,7 @@ export default async function BookingDetailPage({
                             <label className={labelClass}>Point name<input required name="name" defaultValue={point.name} className={inputClass} /></label>
                             <label className={labelClass}>Hardware name<input name="hardwarePointName" defaultValue={point.hardware_point_name ?? ""} className={inputClass} /></label>
                             <label className={labelClass}>Notes<input name="notes" defaultValue={point.notes ?? ""} className={inputClass} /></label>
-                            <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 sm:justify-self-start">Save point</PendingSubmitButton>
+                            <PendingSubmitButton className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 sm:justify-self-start">Save point</PendingSubmitButton>
                           </form>
                           <form action={deleteCoursePointAction} className="mt-2 text-right">
                             <input type="hidden" name="bookingId" value={booking.id} />
@@ -1193,7 +1193,7 @@ export default async function BookingDetailPage({
                   ))}
                   <li>
                     <details>
-                      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-sm font-semibold text-cyan-800 hover:bg-cyan-50 [&::-webkit-details-marker]:hidden">
+                      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-sm font-semibold text-brand-800 hover:bg-brand-50 [&::-webkit-details-marker]:hidden">
                         <Plus aria-hidden className="size-4" /> Add a course point
                       </summary>
                       <form action={addCoursePointAction} className="grid gap-3 border-t border-slate-100 bg-slate-50/50 px-4 py-3 sm:grid-cols-3">
@@ -1202,7 +1202,7 @@ export default async function BookingDetailPage({
                         <label className={labelClass}>Point name<input required name="name" placeholder="Finish" className={inputClass} /></label>
                         <label className={labelClass}>Hardware name<input name="hardwarePointName" placeholder="POPPY" className={inputClass} /></label>
                         <label className={labelClass}>Notes<input name="notes" className={inputClass} /></label>
-                        <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 sm:justify-self-start">Add point</PendingSubmitButton>
+                        <PendingSubmitButton className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 sm:justify-self-start">Add point</PendingSubmitButton>
                       </form>
                     </details>
                   </li>
@@ -1229,7 +1229,7 @@ export default async function BookingDetailPage({
               <label className={labelClass}>Scoring and support<textarea name="scoringExpectations" defaultValue={booking.scoring_expectations ?? ""} rows={3} placeholder="What the client expects from scoring on the day" className={inputClass} /></label>
               <label className={labelClass}>After the race<textarea name="postEventExpectations" defaultValue={booking.post_event_expectations ?? ""} rows={3} placeholder="Results posting, awards list, recap…" className={inputClass} /></label>
               <label className={`${labelClass} sm:col-span-2`}>Operations notes<textarea name="operationsNotes" defaultValue={booking.operations_notes ?? ""} rows={3} placeholder="Parking, power, start line setup…" className={inputClass} /></label>
-              <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 sm:justify-self-start">
+              <PendingSubmitButton className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 sm:justify-self-start">
                 Save notes
               </PendingSubmitButton>
             </form>
@@ -1270,7 +1270,7 @@ export default async function BookingDetailPage({
                       className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm"
                     >
                       <p className="flex flex-wrap items-center gap-2 font-semibold">
-                        <CalendarClock aria-hidden className="size-4 text-cyan-700" />
+                        <CalendarClock aria-hidden className="size-4 text-brand-700" />
                         Task · {formatTaskHeadline(task.title, task.notes)}
                         <TaskCalendarSyncControl
                           taskId={task.id}
@@ -1310,18 +1310,18 @@ export default async function BookingDetailPage({
         </div>
 
         <aside className="min-w-0 space-y-5 lg:col-start-2 lg:row-start-2">
-          <section id="client" className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <section id="client" className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5">
             <InlineEdit
               version={JSON.stringify([
                 booking.direct_client_id, booking.event_owner_id,
                 booking.primary_contact_person_id, booking.assigned_user_id,
               ])}
-              heading={<h2 className="flex items-center gap-2 text-base font-bold text-slate-950"><Building2 className="size-4 text-cyan-700" /> Client</h2>}
+              heading={<h2 className="flex items-center gap-2 text-base font-bold text-slate-950"><Building2 className="size-4 text-brand-700" /> Client</h2>}
               view={(
                 <dl className="space-y-3 text-sm">
-                  <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Client</dt><dd className="font-medium"><Link href={`/organizations/${booking.direct_client_id}`} className="hover:text-cyan-700">{booking.direct_client}</Link>{booking.event_owner && booking.event_owner_id !== booking.direct_client_id ? <span className="block text-slate-500">for {booking.event_owner}</span> : null}</dd></div>
-                  <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Contact</dt><dd className="font-medium">{booking.primary_contact ?? <span className="text-slate-400">Not set</span>}{booking.primary_contact_email ? <span className="block font-normal"><MailtoLink email={booking.primary_contact_email} className="text-cyan-700 hover:underline" /></span> : null}</dd></div>
-                  <div><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">Assigned to</dt><dd className="font-medium">{booking.assignee ?? <span className="text-slate-400">Unassigned</span>}</dd></div>
+                  <div><dt className="text-xs font-semibold text-slate-500">Client</dt><dd className="font-medium"><Link href={`/organizations/${booking.direct_client_id}`} className="hover:text-brand-700">{booking.direct_client}</Link>{booking.event_owner && booking.event_owner_id !== booking.direct_client_id ? <span className="block text-slate-500">for {booking.event_owner}</span> : null}</dd></div>
+                  <div><dt className="text-xs font-semibold text-slate-500">Contact</dt><dd className="font-medium">{booking.primary_contact ?? <span className="text-slate-400">Not set</span>}{booking.primary_contact_email ? <span className="block font-normal"><MailtoLink email={booking.primary_contact_email} className="text-brand-700 hover:underline" /></span> : null}</dd></div>
+                  <div><dt className="text-xs font-semibold text-slate-500">Assigned to</dt><dd className="font-medium">{booking.assignee ?? <span className="text-slate-400">Unassigned</span>}</dd></div>
                 </dl>
               )}
             >
@@ -1332,19 +1332,19 @@ export default async function BookingDetailPage({
                 <label className={labelClass}>Event owner<select name="eventOwnerId" defaultValue={booking.event_owner_id ?? ""} className={inputClass}><option value="">Same as client</option>{organizations.rows.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
                 <label className={labelClass}>Contact<select name="primaryContactPersonId" defaultValue={booking.primary_contact_person_id ?? ""} className={inputClass}><option value="">None</option>{people.rows.map((item) => <option key={item.id} value={item.id}>{item.display_name}</option>)}</select></label>
                 <label className={labelClass}>Assigned to<select name="assignedUserId" defaultValue={booking.assigned_user_id ?? ""} className={inputClass}><option value="">Unassigned</option>{users.rows.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-                <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800">Save client</PendingSubmitButton>
+                <PendingSubmitButton className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800">Save client</PendingSubmitButton>
               </form>
             </InlineEdit>
           </section>
 
           {canViewFinancials ? (
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <section className="rounded-2xl border border-slate-200 bg-white p-5">
               <InlineEdit
                 version={JSON.stringify([
                   booking.expected_revenue, booking.amount_paid, booking.payment_due_local,
                   booking.payment_local, booking.completed_local, booking.notes,
                 ])}
-                heading={<h2 className="flex items-center gap-2 text-base font-bold text-slate-950"><Banknote className="size-4 text-cyan-700" /> Money</h2>}
+                heading={<h2 className="flex items-center gap-2 text-base font-bold text-slate-950"><Banknote className="size-4 text-brand-700" /> Money</h2>}
                 view={(
                   <div className="space-y-3 text-sm">
                     <div className="flex items-end justify-between gap-3">
@@ -1383,7 +1383,7 @@ export default async function BookingDetailPage({
                   <label className={`${labelClass} col-span-2`}>Paid on<input type="datetime-local" name="paymentAt" defaultValue={booking.payment_local ?? ""} className={inputClass} /></label>
                   <label className={`${labelClass} col-span-2`}>Completed<input type="datetime-local" name="completedAt" defaultValue={booking.completed_local ?? ""} className={inputClass} /></label>
                   <label className={`${labelClass} col-span-2`}>Notes<textarea name="notes" defaultValue={booking.notes ?? ""} rows={3} className={inputClass} /></label>
-                  <PendingSubmitButton className="col-span-2 rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 justify-self-start">Save money</PendingSubmitButton>
+                  <PendingSubmitButton className="col-span-2 rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 justify-self-start">Save money</PendingSubmitButton>
                 </form>
               </InlineEdit>
               <div className="mt-4">
@@ -1405,9 +1405,9 @@ export default async function BookingDetailPage({
             </section>
           ) : null}
 
-          <section id="calendar" className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <section id="calendar" className="scroll-mt-24 rounded-2xl border border-slate-200 bg-white p-5">
             <h2 className="mb-3 flex items-center gap-2 text-base font-bold text-slate-950">
-              <CalendarDays className="size-4 text-cyan-700" /> Calendar invite
+              <CalendarDays className="size-4 text-brand-700" /> Calendar invite
             </h2>
             <BookingCalendarCard
               bookingId={booking.id}
@@ -1419,7 +1419,7 @@ export default async function BookingDetailPage({
             />
           </section>
 
-          <details className="rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm shadow-sm">
+          <details className="rounded-2xl border border-slate-200 bg-white px-5 py-3 text-sm">
             <summary className="cursor-pointer font-semibold text-slate-600">
               {booking.archived_at ? "Archived · restore or delete" : "Archive this booking"}
             </summary>

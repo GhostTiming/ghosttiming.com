@@ -208,7 +208,7 @@ export default async function ProspectDetailPage({
         Back to prospects
       </Link>
 
-      <header className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <header className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex min-w-0 items-start gap-4">
             <EventLogo
@@ -217,24 +217,21 @@ export default async function ProspectDetailPage({
               size="header"
             />
             <div className="min-w-0">
-              <div className="mb-2 flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-cyan-100 px-2.5 py-1 text-xs font-semibold text-cyan-900">
-                  {prospect.stage_name}
-                </span>
+              <div className="mb-2 flex flex-wrap items-center gap-2 empty:hidden">
                 {prospect.do_not_contact ? (
                   <span className="rounded-full bg-red-100 px-2.5 py-1 text-xs font-semibold text-red-800">
                     Do Not Contact
                   </span>
                 ) : null}
               </div>
-              <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{prospect.race_name}</h1>
+              <h1 className="text-[2rem] font-semibold leading-tight text-slate-900 sm:text-[2.5rem]">{prospect.race_name}</h1>
               <p className="mt-2 text-slate-600">
                 {formatDateTime(prospect.event_date)} · {prospect.location || "Location unknown"}
               </p>
               {prospect.registration_url ? (
                 <ExternalHref
                   href={prospect.registration_url}
-                  className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-cyan-700 hover:text-cyan-900"
+                  className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:text-brand-900"
                 >
                   Registration page
                   <ExternalLink aria-hidden className="size-4" />
@@ -245,7 +242,7 @@ export default async function ProspectDetailPage({
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <a
               href="#lead-email"
-              className="inline-flex h-9 items-center gap-1.5 rounded-md bg-cyan-700 px-3 text-sm font-semibold text-white hover:bg-cyan-800"
+              className="order-last inline-flex h-9 items-center gap-1.5 rounded-md bg-brand-700 px-3 text-sm font-semibold text-white hover:bg-brand-800"
             >
               <Mail aria-hidden className="size-4" />
               Email
@@ -254,11 +251,11 @@ export default async function ProspectDetailPage({
             <Link href={`/prospecting/${prospect.id}?edit=event`}
               className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">Edit event</Link>
             <Link href={`/prospecting/${prospect.id}?edit=routing`}
-              className="inline-flex h-9 items-center rounded-md bg-slate-900 px-3 text-sm font-medium text-white hover:bg-slate-800">Edit lead</Link>
+              className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">Edit lead</Link>
           </div>
         </div>
         {edit === "event" ? (
-          <div className="mt-5 border-t border-cyan-200 pt-5">
+          <div className="mt-5 border-t border-brand-200 pt-5">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold">Edit private event details</h2>
               <Link href={`/prospecting/${prospect.id}`} className="text-sm font-semibold">Cancel</Link>
@@ -277,12 +274,12 @@ export default async function ProspectDetailPage({
               <label className="text-sm">City<input name="city" defaultValue={prospect.city_override ?? ""} placeholder={prospect.city ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
               <label className="text-sm">State<input name="state" defaultValue={prospect.state_override ?? ""} placeholder={prospect.state ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
               <label className="text-sm">ZIP code<input name="zipcode" defaultValue={prospect.zipcode_override ?? ""} placeholder={prospect.zipcode ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
-              <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 font-semibold text-white sm:col-span-2">Save event details</PendingSubmitButton>
+              <PendingSubmitButton className="rounded-lg bg-brand-700 px-4 py-2 font-semibold text-white sm:col-span-2">Save event details</PendingSubmitButton>
             </form>
           </div>
         ) : null}
         {edit === "routing" ? (
-          <div className="mt-5 border-t border-cyan-200 pt-5">
+          <div className="mt-5 border-t border-brand-200 pt-5">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold">Edit lead</h2>
               <Link href={`/prospecting/${prospect.id}`} className="text-sm font-semibold">Cancel</Link>
@@ -293,7 +290,7 @@ export default async function ProspectDetailPage({
               <label className="text-sm">Owner<select name="assignedUserId" defaultValue={prospect.assigned_user_id ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2"><option value="">Unassigned</option>{users.rows.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
               <label className="text-sm">Primary contact<select name="primaryContactPersonId" defaultValue={prospect.primary_contact_person_id ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2"><option value="">None</option>{people.rows.map((item) => <option key={item.id} value={item.id}>{item.display_name}</option>)}</select></label>
               <label className="flex items-center gap-2 text-sm sm:col-span-2"><input type="checkbox" name="doNotContact" defaultChecked={prospect.do_not_contact} /> Do not contact</label>
-              <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 font-semibold text-white sm:col-span-2">Save lead</PendingSubmitButton>
+              <PendingSubmitButton className="rounded-lg bg-brand-700 px-4 py-2 font-semibold text-white sm:col-span-2">Save lead</PendingSubmitButton>
             </form>
           </div>
         ) : null}
@@ -347,8 +344,8 @@ export default async function ProspectDetailPage({
         nextStepNote={prospect.next_step_note}
       />
       {prospect.stage_key === "closed_lost" ? (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5">
+          <h2 className="text-sm font-semibold text-slate-500">
             Close lost
           </h2>
           <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
@@ -424,8 +421,8 @@ export default async function ProspectDetailPage({
           collapsible
         />
       ) : prospect.catalog_match_dismissed_at ? (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5">
+          <h2 className="text-sm font-semibold text-slate-500">
             Event overview
           </h2>
           <p className="mt-2 text-sm text-slate-600">
@@ -433,14 +430,14 @@ export default async function ProspectDetailPage({
           </p>
           <form action={restoreProspectCatalogMatchAction} className="mt-2">
             <input type="hidden" name="prospectId" value={prospect.id} />
-            <PendingSubmitButton className="text-sm font-semibold text-cyan-700 hover:text-cyan-900 disabled:opacity-60">
+            <PendingSubmitButton className="text-sm font-semibold text-brand-700 hover:text-brand-900 disabled:opacity-60">
               Return to listing review
             </PendingSubmitButton>
           </form>
         </section>
       ) : (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5">
+          <h2 className="text-sm font-semibold text-slate-500">
             Match online listing
           </h2>
           <p className="mt-1 mb-3 text-sm text-slate-600">
@@ -494,7 +491,7 @@ export default async function ProspectDetailPage({
             activityCount={feedActivityCount}
             addTask={
               <details className="rounded-lg border border-dashed p-3 text-sm">
-                <summary className="cursor-pointer font-semibold text-cyan-700">+ Add task</summary>
+                <summary className="cursor-pointer font-semibold text-brand-700">+ Add task</summary>
                 <form action={saveTaskAction} className="mt-3 space-y-2">
                   <input type="hidden" name="prospectId" value={prospect.id} />
                   <label className="block">Event type<EventTypeSelect className="mt-1 w-full rounded-lg border px-2 py-1" /></label>
@@ -502,7 +499,7 @@ export default async function ProspectDetailPage({
                   <label className="block">Assignee<select name="assignedUserId" className="mt-1 w-full rounded-lg border px-2 py-1">{users.rows.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
                   <input type="hidden" name="status" value="open" />
                   <label className="block">Description<textarea name="description" className="mt-1 w-full rounded-lg border px-2 py-1" /></label>
-                  <PendingSubmitButton className="font-semibold text-cyan-700 disabled:opacity-60">Create task</PendingSubmitButton>
+                  <PendingSubmitButton className="font-semibold text-brand-700 disabled:opacity-60">Create task</PendingSubmitButton>
                 </form>
               </details>
             }
@@ -516,7 +513,7 @@ export default async function ProspectDetailPage({
                     <details className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
                       <summary className="cursor-pointer">
                         <span className="inline-flex flex-wrap items-center gap-2 font-semibold">
-                          <CalendarClock aria-hidden className="size-4 text-cyan-700" />
+                          <CalendarClock aria-hidden className="size-4 text-brand-700" />
                           Task · {formatTaskHeadline(task.title, task.notes)}
                           <TaskCalendarSyncControl
                             taskId={task.id}
@@ -537,13 +534,13 @@ export default async function ProspectDetailPage({
                         <label className="block">Assignee<select name="assignedUserId" defaultValue={task.assigned_user_id} className="mt-1 w-full rounded-lg border px-2 py-1">{users.rows.map((userRow) => <option key={userRow.id} value={userRow.id}>{userRow.name}</option>)}</select></label>
                         <label className="block">Status<select name="status" defaultValue={task.status} className="mt-1 w-full rounded-lg border px-2 py-1"><option value="open">Open</option><option value="complete">Complete</option><option value="canceled">Canceled</option></select></label>
                         <label className="block">Description<textarea name="description" defaultValue={taskDescription(task.title, task.notes)} className="mt-1 w-full rounded-lg border px-2 py-1" /></label>
-                        <PendingSubmitButton className="font-semibold text-cyan-700 disabled:opacity-60">Save task</PendingSubmitButton>
+                        <PendingSubmitButton className="font-semibold text-brand-700 disabled:opacity-60">Save task</PendingSubmitButton>
                       </form>
                       {task.status === "open" ? (
                         <form action={updateTaskStatusAction} className="mt-2">
                           <input type="hidden" name="taskId" value={task.id} />
                           <input type="hidden" name="status" value="complete" />
-                          <button className="font-semibold text-cyan-700">Mark complete</button>
+                          <button className="font-semibold text-brand-700">Mark complete</button>
                         </form>
                       ) : null}
                       <form action={removeTaskAction} className="mt-2"><input type="hidden" name="taskId" value={task.id} /><button className="font-semibold text-red-700">Remove task</button></form>
@@ -574,7 +571,7 @@ export default async function ProspectDetailPage({
                   />
                   {user.role === "admin" && activity.metadata?.source !== "gmail" ? (
                     <details className="mt-2">
-                      <summary className="cursor-pointer text-xs font-semibold text-cyan-700">
+                      <summary className="cursor-pointer text-xs font-semibold text-brand-700">
                         Edit timeline event
                       </summary>
                       <form
@@ -612,7 +609,7 @@ export default async function ProspectDetailPage({
                             className="mt-1 w-full rounded-lg border px-2 py-1 text-sm"
                           />
                         </label>
-                        <PendingSubmitButton className="font-semibold text-cyan-700 disabled:opacity-60">
+                        <PendingSubmitButton className="font-semibold text-brand-700 disabled:opacity-60">
                           Save event
                         </PendingSubmitButton>
                       </form>
@@ -630,8 +627,7 @@ export default async function ProspectDetailPage({
           </ActivityAndTasksFeed>
       }
       footer={
-      <section className="rounded-2xl border border-red-200 bg-red-50 p-5">
-        <h2 className="font-bold text-red-950">Danger zone</h2>
+      <section>
         {prospect.archived_at ? (
           <div className="mt-3 space-y-4">
             <form action={setProspectArchivedAction}>

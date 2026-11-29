@@ -283,8 +283,8 @@ export function DatasetBulkBar({
   if (!ids.length && !message) return null;
 
   return (
-    <div className="sticky top-[6.75rem] z-20 flex flex-wrap items-center gap-2 rounded-xl border border-cyan-200 bg-cyan-50 px-3 py-2 text-sm shadow-sm md:top-0">
-      <p className="font-semibold text-cyan-950">
+    <div className="sticky top-[6.75rem] z-20 flex flex-wrap items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3 py-2 text-sm md:top-0">
+      <p className="font-semibold text-brand-950">
         {ids.length} {noun} selected
       </p>
       {fields.length ? (
@@ -322,7 +322,7 @@ export function DatasetBulkBar({
           type="button"
           disabled={!ids.length || pending}
           onClick={() => void runExtra(action)}
-          className="rounded-lg border border-cyan-700 px-3 py-2 font-semibold text-cyan-800 disabled:opacity-50"
+          className="rounded-lg border border-brand-700 px-3 py-2 font-semibold text-brand-800 disabled:opacity-50"
         >
           {pending ? action.pendingLabel ?? "Working…" : action.label}
         </button>

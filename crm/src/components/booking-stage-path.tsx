@@ -38,7 +38,6 @@ export function BookingStagePath({
         stages={stages}
         pipeline="booking"
         ariaLabel="Booking stage"
-        hint="Select a stage, then apply. Closed Lost sits at the end of the bar."
         onSubmit={(event) => {
           const next = new FormData(event.currentTarget).get("stageKey");
           if (next === "ready" && !alreadyReady) {
@@ -56,7 +55,7 @@ export function BookingStagePath({
           <button
             type="button"
             onClick={() => setPrepOpen("prep")}
-            className="text-sm font-semibold text-cyan-700 hover:text-cyan-900"
+            className="text-sm font-semibold text-brand-700 hover:text-brand-900"
           >
             Log pre-event prep
           </button>

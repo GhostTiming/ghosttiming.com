@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { UserRound } from "lucide-react";
+
 import {
   updateGoogleAccountDefaultsAction,
   updateUserProfileAction,
@@ -67,23 +67,15 @@ export default async function SettingsPage({
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <header>
-        <p className="text-sm font-semibold uppercase tracking-wider text-cyan-700">
-          Your account
-        </p>
-        <h1 className="mt-1 flex items-center gap-2 text-3xl font-bold text-slate-950">
-          <UserRound aria-hidden className="size-8" />
-          Settings
+        <h1 className="text-[2rem] font-semibold leading-tight text-slate-900 sm:text-[2.5rem]">
+Settings
         </h1>
-        <p className="mt-1 text-slate-600">
-          Your name and phone are used across the CRM. Linked Google accounts can
-          have separate defaults for sending email and for Calendar. Crew email
-          templates and signatures live on this page too.
-        </p>
+        <p className="mt-0.5 text-[15px] text-slate-600">Your profile, linked Google accounts, signatures and email templates.</p>
       </header>
 
       <form
         action={updateUserProfileAction}
-        className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:grid-cols-2"
+        className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 sm:grid-cols-2"
       >
         <h2 className="text-lg font-bold text-slate-950 sm:col-span-2">Profile</h2>
         <label className="text-sm">
@@ -118,7 +110,7 @@ export default async function SettingsPage({
           Sign-in email: <span className="font-medium text-slate-800">{access.user.email}</span>
         </p>
         <div className="flex justify-end sm:col-span-2">
-          <PendingSubmitButton className="rounded-lg bg-cyan-700 px-5 py-2 text-sm font-semibold text-white">
+          <PendingSubmitButton className="rounded-lg bg-brand-700 px-5 py-2 text-sm font-semibold text-white">
             Save profile
           </PendingSubmitButton>
         </div>
@@ -128,7 +120,7 @@ export default async function SettingsPage({
       <EmailSignatureManager signatures={emailSignatures} />
 
       {access.canAccessGoogle ? (
-        <section id="google" className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section id="google" className="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
           <h2 className="text-lg font-bold text-slate-950">Linked Google accounts</h2>
           <p className="text-sm text-slate-600">
             Connect every mailbox you use. Then pick which one sends CRM email and
@@ -190,16 +182,16 @@ export default async function SettingsPage({
           <GoogleConnectionControl variant="inline" />
         </section>
       ) : (
-        <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600 shadow-sm">
+        <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
           Google Gmail and Calendar are not enabled for this role.{" "}
-          <Link href="/dashboard" className="font-semibold text-cyan-700">
+          <Link href="/dashboard" className="font-semibold text-brand-700">
             Back to dashboard
           </Link>
         </p>
       )}
 
       {access.canAccessAdminConsole ? (
-        <section id="runsignup" className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section id="runsignup" className="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
           <h2 className="text-lg font-bold text-slate-950">RunSignUp accounts</h2>
           <p className="text-sm text-slate-600">
             Sign in to a RunSignUp account that can see unpublished races. Catalog
@@ -257,7 +249,7 @@ export default async function SettingsPage({
       ) : null}
 
       {access.canAccessAdminConsole ? (
-        <section id="race-roster" className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <section id="race-roster" className="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
           <h2 className="text-lg font-bold text-slate-950">Race Roster account</h2>
           <p className="text-sm text-slate-600">
             Connect the Race Roster timer login so Admin can sync Race Roster events into

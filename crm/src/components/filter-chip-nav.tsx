@@ -38,7 +38,7 @@ export function FilterChipNav({
             const next = options.find((option) => option.value === event.target.value);
             if (next) router.push(next.href);
           }}
-          className="w-full max-w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm font-semibold text-slate-900 shadow-sm"
+          className="w-full max-w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-sm font-semibold text-slate-900"
         >
           {options.map((option) => (
             <option key={option.value} value={option.value}>

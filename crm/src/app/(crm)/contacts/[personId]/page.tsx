@@ -112,13 +112,13 @@ export default async function ContactDetailPage({
       </Link>
       <header className="rounded-2xl bg-slate-950 p-6 text-white">
         <div className="flex items-start gap-4">
-          <span className="grid size-12 place-items-center rounded-xl bg-cyan-400 text-slate-950">
+          <span className="grid size-12 place-items-center rounded-xl bg-brand-400 text-slate-950">
             <UserRound className="size-6" />
           </span>
           <div>
-            <h1 className="text-3xl font-bold">{displayName}</h1>
+            <h1 className="text-[2rem] font-semibold leading-tight text-slate-900 sm:text-[2.5rem]">{displayName}</h1>
             <p className="mt-1 text-slate-300">{contact.title || "Contact"}</p>
-            <p className="mt-2 text-xs font-semibold uppercase tracking-wide text-cyan-200">
+            <p className="mt-2 text-xs font-semibold text-brand-200">
               {contact.archived_at
                 ? "Archived"
                 : contact.is_active
@@ -128,7 +128,7 @@ export default async function ContactDetailPage({
           </div>
         </div>
         <div className="mt-5 flex flex-wrap gap-5 text-sm text-slate-300">
-          {contact.email ? <MailtoLink email={contact.email} className="underline decoration-cyan-400/70 hover:text-white">{contact.email}</MailtoLink> : null}
+          {contact.email ? <MailtoLink email={contact.email} className="underline decoration-brand-400/70 hover:text-white">{contact.email}</MailtoLink> : null}
           {contact.phone ? <a href={`tel:${contact.phone}`}>{contact.phone}</a> : null}
         </div>
         {contact.organization_names.length ? (
@@ -145,7 +145,7 @@ export default async function ContactDetailPage({
         ) : null}
       </header>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section className="rounded-xl border border-slate-200 bg-white p-5">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-bold">Contact details</h2>
           {edit ? (
@@ -155,7 +155,7 @@ export default async function ContactDetailPage({
           ) : (
             <Link
               href={`/contacts/${contact.id}?edit=details`}
-              className="text-sm font-semibold text-cyan-700"
+              className="text-sm font-semibold text-brand-700"
             >
               Edit
             </Link>
@@ -232,7 +232,7 @@ export default async function ContactDetailPage({
               />
               Active with this group
             </label>
-            <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 font-semibold text-white sm:col-span-2">
+            <PendingSubmitButton className="rounded-lg bg-brand-700 px-4 py-2 font-semibold text-white sm:col-span-2">
               Save contact
             </PendingSubmitButton>
           </form>
@@ -240,7 +240,7 @@ export default async function ContactDetailPage({
           <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
             <div>
               <dt className="text-slate-500">Email</dt>
-              <dd>{contact.email ? <MailtoLink email={contact.email} className="text-cyan-700 underline hover:text-cyan-900" /> : "Not set"}</dd>
+              <dd>{contact.email ? <MailtoLink email={contact.email} className="text-brand-700 underline hover:text-brand-900" /> : "Not set"}</dd>
             </div>
             <div>
               <dt className="text-slate-500">Phone</dt>
@@ -270,7 +270,7 @@ export default async function ContactDetailPage({
         )}
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="border-b border-slate-200 px-5 py-4">
           <h2 className="text-lg font-bold">Events</h2>
           <p className="text-sm text-slate-500">
@@ -326,7 +326,7 @@ export default async function ContactDetailPage({
         <div className="hidden md:block">
           <div className={TABLE_SCROLL}>
             <table className="min-w-full text-sm">
-              <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-600">
+              <thead className="bg-slate-50 text-left text-xs text-slate-600">
                 <tr>
                   <th className="px-4 py-3">Event</th>
                   <th className="px-4 py-3">Year</th>
@@ -390,7 +390,7 @@ export default async function ContactDetailPage({
       </section>
 
       {!contact.archived_at ? (
-        <form action={setContactActiveAction} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <form action={setContactActiveAction} className="rounded-xl border border-slate-200 bg-white p-5">
           <input type="hidden" name="personId" value={contact.id} />
           <input type="hidden" name="isActive" value={contact.is_active ? "false" : "true"} />
           <p className="text-sm text-slate-600">
@@ -406,7 +406,7 @@ export default async function ContactDetailPage({
         </form>
       ) : null}
 
-      <form action={setContactArchivedAction} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <form action={setContactArchivedAction} className="rounded-xl border border-slate-200 bg-white p-5">
         <input type="hidden" name="personId" value={contact.id} />
         <input
           type="hidden"
@@ -416,7 +416,7 @@ export default async function ContactDetailPage({
         <PendingSubmitButton
           className={`rounded-lg px-4 py-2 text-sm font-semibold ${
             contact.archived_at
-              ? "bg-cyan-700 text-white"
+              ? "bg-brand-700 text-white"
               : "bg-red-50 text-red-800"
           }`}
           pendingLabel={contact.archived_at ? "Restoring…" : "Archiving…"}

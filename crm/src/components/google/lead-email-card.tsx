@@ -347,7 +347,7 @@ export function LeadEmailCard({
           event.stopPropagation();
           startNewEmail();
         }}
-        className="inline-flex h-9 items-center gap-1.5 rounded-md bg-cyan-700 px-3 text-sm font-semibold text-white hover:bg-cyan-800"
+        className="inline-flex h-9 items-center gap-1.5 rounded-md bg-brand-700 px-3 text-sm font-semibold text-white hover:bg-brand-800"
       >
         <Mail aria-hidden className="size-4" />
         New email
@@ -434,7 +434,7 @@ export function LeadEmailCard({
               type="button"
               disabled={busy !== null || sendBlocked}
               onClick={() => void sendEmail()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-700 px-3 py-2 text-sm font-semibold text-white hover:bg-cyan-800 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-brand-700 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
             >
               {busy === "send" ? (
                 <>
@@ -460,7 +460,7 @@ export function LeadEmailCard({
 
       {openDrafts.length ? (
         <div className="mt-4 space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <h3 className="text-xs font-semibold text-slate-500">
             Drafts
           </h3>
           <div className={workspace ? "grid gap-2 sm:grid-cols-2" : "space-y-2"}>
@@ -472,7 +472,7 @@ export function LeadEmailCard({
               <button
                 type="button"
                 onClick={() => openDraft(draft)}
-                className="min-w-0 text-left font-medium text-cyan-700 hover:text-cyan-900"
+                className="min-w-0 text-left font-medium text-brand-700 hover:text-brand-900"
               >
                 <span className="block truncate">
                   {draft.subject.trim() || "(No subject)"}
@@ -494,7 +494,7 @@ export function LeadEmailCard({
 
       {threads.length ? (
         <div className="mt-4 space-y-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <h3 className="text-xs font-semibold text-slate-500">
             Threads
           </h3>
           <div className={workspace && !composing ? "grid gap-2 sm:grid-cols-2" : "space-y-2"}>
@@ -515,7 +515,7 @@ export function LeadEmailCard({
               <button
                 type="button"
                 onClick={() => startReply(thread)}
-                className="shrink-0 text-xs font-semibold text-cyan-700 hover:text-cyan-900"
+                className="shrink-0 text-xs font-semibold text-brand-700 hover:text-brand-900"
               >
                 Reply
               </button>
@@ -534,7 +534,7 @@ export function LeadEmailCard({
   return (
     <section
       id="lead-email"
-      className={`scroll-mt-24 rounded-2xl border border-slate-200 bg-white shadow-sm ${
+      className={`scroll-mt-24 rounded-2xl border border-slate-200 bg-white ${
         workspace ? "p-5 sm:p-6" : "p-5"
       }`}
     >

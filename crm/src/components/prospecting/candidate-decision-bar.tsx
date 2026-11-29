@@ -22,7 +22,7 @@ export function CandidateDecisionBar({ raceListingId }: { raceListingId: string 
           <PendingSubmitButton
             pendingLabel="Starting…"
             savedLabel="Started"
-            className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
           >
             Start
           </PendingSubmitButton>

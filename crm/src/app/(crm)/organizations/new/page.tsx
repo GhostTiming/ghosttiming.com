@@ -9,13 +9,13 @@ export default async function NewOrganizationPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <header>
-        <Link href="/organizations" className="text-sm font-semibold text-cyan-700">
+        <Link href="/organizations" className="text-sm font-semibold text-brand-700">
           ← Back to organizations
         </Link>
-        <h1 className="mt-2 text-3xl font-bold">Add organization</h1>
+        <h1 className="text-[2rem] font-semibold leading-tight text-slate-900 sm:text-[2.5rem]">Add organization</h1>
       </header>
       <form action={createOrganizationAction}
-        className="grid gap-5 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-2">
+        className="grid gap-5 rounded-xl border border-slate-200 bg-white p-6 md:grid-cols-2">
         <label className="text-sm md:col-span-2">Name
           <input required name="name" className={field} />
         </label>
@@ -45,7 +45,7 @@ export default async function NewOrganizationPage() {
         </label>
         <div className="flex justify-end gap-3 md:col-span-2">
           <Link href="/organizations" className="rounded-lg border px-4 py-2">Cancel</Link>
-          <button className="rounded-lg bg-cyan-700 px-5 py-2 font-semibold text-white">
+          <button className="rounded-lg bg-brand-700 px-5 py-2 font-semibold text-white">
             Create organization
           </button>
         </div>

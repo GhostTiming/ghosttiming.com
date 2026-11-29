@@ -190,10 +190,10 @@ export default async function EventDetailPage({
         <ArrowLeft className="size-4" /> Back to events
       </Link>
       <header className="rounded-2xl bg-slate-950 p-6 text-white">
-        <p className="text-sm font-semibold uppercase tracking-wider text-cyan-300">
+        <p className="text-sm font-semibold text-brand-300">
           Standing event
         </p>
-        <h1 className="mt-1 flex items-center gap-3 text-3xl font-bold">
+        <h1 className="text-[2rem] font-semibold leading-tight text-slate-900 sm:text-[2.5rem]">
           <EventLogo
             url={data.event.logo_url}
             name={data.event.name}
@@ -207,20 +207,20 @@ export default async function EventDetailPage({
           {data.occurrences.length === 1 ? "year" : "years"}
         </p>
         {data.event.website ? (
-          <ExternalHref href={data.event.website} className="mt-3 inline-block text-sm text-cyan-300 underline">
+          <ExternalHref href={data.event.website} className="mt-3 inline-block text-sm text-brand-300 underline">
             {data.event.website}
           </ExternalHref>
         ) : null}
       </header>
 
       {data.event.notes ? (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5">
           <h2 className="font-bold">Notes</h2>
           <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{data.event.notes}</p>
         </section>
       ) : null}
 
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <div className="border-b border-slate-200 px-5 py-4">
           <h2 className="font-bold">Year history</h2>
           <p className="text-sm text-slate-500">
@@ -260,7 +260,7 @@ export default async function EventDetailPage({
         <div className="hidden md:block">
         <div className={TABLE_SCROLL}>
         <table className="min-w-full text-sm">
-          <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-600">
+          <thead className="bg-slate-50 text-left text-xs text-slate-600">
             <tr>
               <th className="px-4 py-3">
                 {column("Year", "year", yearColumnFilter)}

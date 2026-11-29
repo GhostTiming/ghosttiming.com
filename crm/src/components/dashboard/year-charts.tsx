@@ -284,7 +284,7 @@ export function YearCharts({
   const showBooked = months.some((m) => m.booked.races > 0);
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <section className="rounded-2xl border border-slate-200 bg-white">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
         <div>
           <h2 className="text-base font-bold text-slate-950">Month by month</h2>
@@ -298,7 +298,7 @@ export function YearCharts({
                 type="button"
                 aria-pressed={metric === option}
                 onClick={() => setMetric(option)}
-                className={`rounded-md px-3 py-1 ${metric === option ? "bg-white text-slate-950 shadow-sm" : "text-slate-600 hover:text-slate-950"}`}
+                className={`rounded-md px-3 py-1 ${metric === option ? "bg-white text-slate-950" : "text-slate-600 hover:text-slate-950"}`}
               >
                 {option === "revenue" ? "Revenue" : "Races"}
               </button>

@@ -93,7 +93,7 @@ export function ProspectingLocationFilter({
         popoverTarget={popoverId}
         className={`inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-3 text-sm font-semibold ring-1 md:w-auto md:rounded-full md:justify-start md:py-1.5 md:font-normal ${
           active
-            ? "bg-cyan-700 text-white ring-cyan-700"
+            ? "bg-brand-700 text-white ring-brand-700"
             : "bg-white ring-slate-200 hover:bg-slate-50"
         }`}
       >
@@ -172,7 +172,7 @@ export function ProspectingLocationFilter({
                 className="mt-1 w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm text-slate-900"
               />
             </label>
-            <p className="pt-1 text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <p className="pt-1 text-xs font-semibold text-slate-500">
               What’s included
             </p>
             {prospectPerkFilters.map((perk) => (
@@ -243,7 +243,7 @@ export function ProspectingLocationFilter({
               </Link>
               <button
                 type="submit"
-                className="rounded-md bg-cyan-700 px-2.5 py-1.5 text-xs font-semibold text-white"
+                className="rounded-md bg-brand-700 px-2.5 py-1.5 text-xs font-semibold text-white"
               >
                 Apply
               </button>

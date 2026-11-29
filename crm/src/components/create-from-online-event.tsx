@@ -69,7 +69,7 @@ export function CreateFromOnlineEvent({
   const field = "mt-1 w-full rounded-lg border border-slate-300 px-3 py-2";
 
   return (
-    <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+    <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
       <header>
         <h2 className="text-lg font-bold text-slate-950">Create from online event</h2>
         <p className="mt-1 text-sm text-slate-600">
@@ -219,7 +219,7 @@ export function CreateFromOnlineEvent({
                 ) : null}
                 <PendingSubmitButton
                   disabled={!directClientId}
-                  className="rounded-md bg-cyan-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-cyan-800 disabled:opacity-60"
+                  className="rounded-md bg-brand-700 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
                 >
                   Use this event
                 </PendingSubmitButton>

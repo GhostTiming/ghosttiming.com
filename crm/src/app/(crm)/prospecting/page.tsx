@@ -7,7 +7,6 @@ import {
 } from "@/components/dataset-bulk";
 import { ProspectBulkBar } from "@/components/prospect-bulk-bar";
 import { MailtoLink } from "@/components/crm-links";
-import { EventLogo } from "@/components/event-logo";
 import { FilterChipNav } from "@/components/filter-chip-nav";
 import { ListRowActions, ListRowLink } from "@/components/list-row";
 import { listRowClassName } from "@/components/list-row-class";
@@ -21,7 +20,10 @@ import { getPool } from "@/db";
 import { requireProspectingUser } from "@/lib/auth/server";
 import { formatNextStep } from "@/lib/crm/domain";
 import { filePastProspectsWithPool, listProspects } from "@/lib/crm/queries";
-import { MOBILE_CARDS, TABLE_SCROLL } from "@/lib/crm/layout";
+import { MOBILE_LIST, TABLE_SCROLL } from "@/lib/crm/layout";
+import { easternToday, relativeDayLabel } from "@/lib/crm/booking-list";
+import { ui } from "@/lib/ui";
+import { PageHeader } from "@/components/page-header";
 import { buildSearchHref, firstParam, parseOptionalInteger } from "@/lib/crm/search-params";
 
 export const metadata = { title: "Prospecting" };
@@ -131,11 +133,11 @@ export default async function ProspectingPage({
     candidateView ? row.race_listing_id : row.prospect_id;
   const viewOptions = [
     { key: "active", label: "Active" },
-    { key: "candidate", label: "1 Candidates" },
-    { key: "cold", label: "2 Contacting" },
-    { key: "scoping", label: "3 Scoping" },
-    { key: "confirmed", label: "4 Confirmed" },
-    { key: "closed_lost", label: "Closed Lost" },
+    { key: "candidate", label: "Candidates" },
+    { key: "cold", label: "Contacting" },
+    { key: "scoping", label: "Scoping" },
+    { key: "confirmed", label: "Confirmed" },
+    { key: "closed_lost", label: "Closed lost" },
     { key: "disqualified", label: "Disqualified" },
     { key: "unqualified", label: "Unqualified" },
     { key: "past_event", label: "Past events" },
@@ -181,37 +183,33 @@ export default async function ProspectingPage({
     />
   );
 
+  const today = easternToday();
+  const raceDay = (value: string | null) => {
+    if (!value) return null;
+    const day = value.slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : null;
+  };
+  const viewLabel = viewOptions.find((option) => option.key === current.view)?.label ?? "Active";
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-sm font-semibold uppercase tracking-wider text-cyan-700">
-            Race-first pipeline
-          </p>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Prospecting</h1>
-          <p className="mt-1 text-sm text-slate-600">
-            The numbered pills are the live pipeline: Candidates, Contacting,
-            Scoping, then Confirmed. Candidates only include Get Run Vibes
-            listings flagged with a phone or email. Closed Lost, Disqualified,
-            Unqualified, and Past events are outcomes. Races whose date has
-            already passed move to Past events automatically. Use Filter for
-            dates, medals/awards/swag, city, state, or ZIP radius.
-          </p>
-        </div>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
-          <Link
-            href="/prospecting/blacklist"
-            className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-center text-sm font-semibold text-slate-800 hover:bg-slate-50"
-          >
-            <Ban className="mr-1 inline size-4" /> Email blacklist
-          </Link>
-          <Link href="/prospecting/new"
-            className="rounded-lg bg-cyan-700 px-4 py-2 text-center text-sm font-semibold text-white">
-            <Plus className="mr-1 inline size-4" /> Add lead
-          </Link>
-          <ContactExtractionButton />
-        </div>
-      </div>
+      <PageHeader
+        title="Prospecting"
+        description={`${result.total.toLocaleString()} ${result.total === 1 ? "lead" : "leads"} in ${viewLabel.toLowerCase()}`}
+        actions={
+          <>
+            <Link href="/prospecting/blacklist" className={`${ui.buttonQuiet} hidden sm:inline-flex`}>
+              <Ban aria-hidden className="size-4" /> Blacklist
+            </Link>
+            <div className="hidden sm:block">
+              <ContactExtractionButton />
+            </div>
+            <Link href="/prospecting/new" className={ui.buttonPrimary}>
+              <Plus aria-hidden className="size-4" /> Add lead
+            </Link>
+          </>
+        }
+      />
 
       <FilterChipNav
         ariaLabel="Prospect stage filters"
@@ -232,75 +230,53 @@ export default async function ProspectingPage({
         users={users.rows}
         mode={current.view === "candidate" ? "candidates" : "prospects"}
       />
-      <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className={MOBILE_CARDS + " p-3"}>
-          <label className="flex items-center gap-2 px-1 text-sm text-slate-600">
+      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className={MOBILE_LIST}>
+          <label className="flex items-center gap-2 px-4 py-2.5 text-sm text-slate-600">
             <DatasetHeaderCheckbox ids={bulkIds} />
             Select all
           </label>
           {result.rows.map((row) => {
             const href = rowHref(row);
             const bulkId = rowBulkId(row);
+            const day = raceDay(row.event_date);
             return (
-              <article
-                key={row.prospect_id ?? row.race_listing_id}
-                className="relative rounded-xl border border-slate-200 bg-slate-50 p-3"
-              >
+              <article key={row.prospect_id ?? row.race_listing_id} className="relative px-4 py-3">
                 <div className="flex items-start gap-3">
                   {bulkId ? <DatasetCheckbox id={bulkId} /> : null}
-                  <div className="min-w-0 flex-1 space-y-2">
+                  <div className="min-w-0 flex-1">
                     {href ? (
-                      <ListRowLink
-                        href={href}
-                        className="font-semibold text-slate-900"
-                      >
-                        <EventLogo
-                          url={row.logo_url}
-                          name={row.race_name}
-                          size="list"
-                        />
-                        <span>
+                      <ListRowLink href={href} className="font-semibold text-slate-900">
+                        <span className="min-w-0">
                           <span className="block">{row.race_name}</span>
-                          <span className="block text-xs font-normal text-slate-500">
-                            {row.location || "—"}
-                          </span>
+                          <span className="block text-sm font-normal text-slate-500">{row.location || "Location unknown"}</span>
                         </span>
                       </ListRowLink>
                     ) : (
-                      <div className="flex items-start gap-2.5">
-                        <EventLogo
-                          url={row.logo_url}
-                          name={row.race_name}
-                          size="list"
-                        />
-                        <div>
-                          <p className="font-semibold text-slate-900">{row.race_name}</p>
-                          <p className="text-xs text-slate-500">{row.location || "—"}</p>
-                        </div>
+                      <div>
+                        <p className="font-semibold text-slate-900">{row.race_name}</p>
+                        <p className="text-sm text-slate-500">{row.location || "Location unknown"}</p>
                       </div>
                     )}
-                    <p className="text-sm text-slate-600">
-                      {formatDate(row.event_date)} · {row.stage_name}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {row.owner_name ?? "Unassigned"}
-                      {row.primary_phone ? ` · ${row.primary_phone}` : ""}
-                      {row.primary_email ? (
-                        <>
-                          {" · "}
-                          <MailtoLink
-                            email={row.primary_email}
-                            className="text-cyan-700 underline hover:text-cyan-900"
-                          />
-                        </>
-                      ) : null}
-                    </p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
+                      <span className="font-display text-base font-semibold text-slate-800">{formatDate(row.event_date)}</span>
+                      {day && relativeDayLabel(day, today) ? <span>{relativeDayLabel(day, today)}</span> : null}
+                      <StagePill stageKey={row.stage_key} name={row.stage_name} />
+                    </div>
+                    {row.primary_email || row.primary_phone ? (
+                      <p className="mt-1 truncate text-sm text-slate-500">
+                        {row.primary_email ? (
+                          <MailtoLink email={row.primary_email} className="text-brand-700 hover:underline" />
+                        ) : (
+                          row.primary_phone
+                        )}
+                      </p>
+                    ) : null}
                     {row.prospect_id ? (
                       <ListRowActions>
-                        <ProspectListStageBubbles
-                          prospectId={row.prospect_id}
-                          currentStageKey={row.stage_key}
-                        />
+                        <div className="mt-2">
+                          <ProspectListStageBubbles prospectId={row.prospect_id} currentStageKey={row.stage_key} />
+                        </div>
                       </ListRowActions>
                     ) : null}
                   </div>
@@ -311,121 +287,90 @@ export default async function ProspectingPage({
         </div>
         <div className="hidden md:block">
           <div className={TABLE_SCROLL}>
-          <table className="w-full min-w-[1024px] text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+          <table className="w-full min-w-[960px] text-left text-sm">
+            <thead className="border-b border-slate-200 text-[13px] text-slate-500">
               <tr>
-                <th className="w-10 px-4 py-3">
+                <th className="w-10 py-2.5 pl-4 pr-2 font-medium">
                   <DatasetHeaderCheckbox ids={bulkIds} />
                 </th>
-                <th className="px-4 py-3">
-                  {column("Race", "race", raceFilter)}
-                </th>
-                <th className="px-4 py-3">
-                  {column("Event date", "event_date", eventDateFilter)}
-                </th>
-                <th className="px-4 py-3">{column("Stage", "stage")}</th>
-                <th className="px-4 py-3">
-                  {column("Phone", "phone", phoneFilter)}
-                </th>
-                <th className="px-4 py-3">
-                  {column("Email", "email", emailFilter)}
-                </th>
-                <th className="px-4 py-3">
-                  {column("Touches", "touches", touchesFilter)}
-                </th>
-                <th className="px-4 py-3">{column("Last touch", "last_touch")}</th>
-                <th className="px-4 py-3">{column("Next step", "next_step")}</th>
-                <th className="whitespace-nowrap px-4 py-3">{column("Owner", "owner")}</th>
-                <th className="whitespace-nowrap px-3 py-3">Outcome</th>
+                <th className="px-3 py-2.5 font-medium">{column("Race", "race", raceFilter)}</th>
+                <th className="px-3 py-2.5 font-medium">{column("Race day", "event_date", eventDateFilter)}</th>
+                <th className="px-3 py-2.5 font-medium">{column("Stage", "stage")}</th>
+                <th className="px-3 py-2.5 font-medium">{column("Contact", "email", emailFilter)}</th>
+                <th className="px-3 py-2.5 font-medium">{column("Outreach", "last_touch", touchesFilter)}</th>
+                <th className="px-3 py-2.5 font-medium">{column("Next step", "next_step")}</th>
+                <th className="py-2.5 pl-3 pr-4 font-medium"><span className="sr-only">Quick stage change</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {result.rows.map((row) => {
                 const href = rowHref(row);
                 const bulkId = rowBulkId(row);
+                const day = raceDay(row.event_date);
+                const relative = day ? relativeDayLabel(day, today) : null;
                 return (
                 <tr
                   key={row.prospect_id ?? row.race_listing_id}
                   className={href ? listRowClassName() : "hover:bg-slate-50"}
                 >
-                  <td className="px-4 py-3">
+                  <td className="py-3 pl-4 pr-2 align-top">
                     {bulkId ? <DatasetCheckbox id={bulkId} /> : null}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="max-w-[22rem] px-3 py-3 align-top">
                     {href ? (
-                      <ListRowLink
-                        href={href}
-                        className="font-semibold text-slate-900 hover:text-cyan-800"
-                      >
-                        <EventLogo
-                          url={row.logo_url}
-                          name={row.race_name}
-                          size="list"
-                        />
-                        <span>
-                          <span className="block max-w-xs">{row.race_name}</span>
-                          <span className="block text-xs font-normal text-slate-500">
-                            {row.location || "—"}
-                          </span>
+                      <ListRowLink href={href} className="font-semibold text-slate-900 hover:text-brand-700">
+                        <span className="min-w-0">
+                          <span className="block">{row.race_name}</span>
+                          <span className="block text-[13px] font-normal text-slate-500">{row.location || "Location unknown"}</span>
                         </span>
                       </ListRowLink>
                     ) : (
-                      <div className="flex items-start gap-2.5">
-                        <EventLogo
-                          url={row.logo_url}
-                          name={row.race_name}
-                          size="list"
-                        />
-                        <div>
-                          <p className="max-w-xs font-semibold text-slate-900">
-                            {row.race_name}
-                          </p>
-                          <p className="text-xs text-slate-500">{row.location || "—"}</p>
-                        </div>
+                      <div>
+                        <p className="font-semibold text-slate-900">{row.race_name}</p>
+                        <p className="text-[13px] text-slate-500">{row.location || "Location unknown"}</p>
                       </div>
                     )}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3">
-                    {formatDate(row.event_date)}
+                  <td className="whitespace-nowrap px-3 py-3 align-top">
+                    <span className="block font-display text-[17px] font-semibold leading-tight text-slate-900">{formatDate(row.event_date)}</span>
+                    {relative ? <span className="block text-[13px] text-slate-500">{relative}</span> : null}
                   </td>
-                  <td className="px-4 py-3">
-                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium">
-                      {row.stage_name}
-                    </span>
+                  <td className="px-3 py-3 align-top">
+                    <StagePill stageKey={row.stage_key} name={row.stage_name} />
                   </td>
-                  <td className="px-4 py-3">
-                    {row.primary_phone ?? (row.contact_processed ? "—" : "Detected")}
-                  </td>
-                  <td className="px-4 py-3">
+                  <td className="max-w-[15rem] px-3 py-3 align-top">
                     {row.primary_email ? (
-                      <MailtoLink
-                        email={row.primary_email}
-                        className="text-cyan-700 underline hover:text-cyan-900"
-                      />
-                    ) : (
-                      row.contact_processed ? "—" : "Detected"
-                    )}
-                  </td>
-                  <td className="px-4 py-3">{row.touch_count}</td>
-                  <td className="whitespace-nowrap px-4 py-3">
-                    {formatDate(row.last_touch_at)}
-                  </td>
-                  <td className="px-4 py-3">
-                    <p>{formatNextStep(row.next_step) ?? "—"}</p>
-                    {row.next_step_at ? (
-                      <p className="text-xs text-slate-500">
-                        {formatDate(row.next_step_at)}
-                      </p>
+                      <MailtoLink email={row.primary_email} className="block truncate text-brand-700 hover:underline" />
+                    ) : null}
+                    {row.primary_phone ? <span className="block text-[13px] text-slate-500">{row.primary_phone}</span> : null}
+                    {!row.primary_email && !row.primary_phone ? (
+                      <span className="text-slate-400">{row.contact_processed ? "None found" : "Not scanned yet"}</span>
                     ) : null}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3">{row.owner_name ?? "Unassigned"}</td>
-                  <td className="whitespace-nowrap px-3 py-3 align-middle">
+                  <td className="whitespace-nowrap px-3 py-3 align-top">
+                    {row.touch_count ? (
+                      <>
+                        <span className="block text-slate-800">{row.touch_count} {row.touch_count === 1 ? "touch" : "touches"}</span>
+                        <span className="block text-[13px] text-slate-500">Last {formatDate(row.last_touch_at)}</span>
+                      </>
+                    ) : (
+                      <span className="text-slate-400">Not contacted</span>
+                    )}
+                  </td>
+                  <td className="max-w-[14rem] px-3 py-3 align-top">
+                    {formatNextStep(row.next_step) ? (
+                      <>
+                        <span className="block text-slate-800">{formatNextStep(row.next_step)}</span>
+                        {row.next_step_at ? <span className="block text-[13px] text-slate-500">{formatDate(row.next_step_at)}</span> : null}
+                      </>
+                    ) : (
+                      <span className="text-slate-400">None</span>
+                    )}
+                  </td>
+                  <td className="whitespace-nowrap py-3 pl-3 pr-4 align-top">
                     {row.prospect_id ? (
                       <ListRowActions>
-                        <ProspectListStageBubbles
-                          prospectId={row.prospect_id}
-                          currentStageKey={row.stage_key}
-                        />
+                        <ProspectListStageBubbles prospectId={row.prospect_id} currentStageKey={row.stage_key} />
                       </ListRowActions>
                     ) : null}
                   </td>
@@ -437,13 +382,13 @@ export default async function ProspectingPage({
           </div>
         </div>
         {result.rows.length === 0 ? (
-          <p className="p-10 text-center text-slate-500">
-            No prospects match this view and its filters.
+          <p className="px-6 py-12 text-center text-slate-500">
+            No leads match this view. Try another stage or clear the filters.
           </p>
         ) : null}
         <div className="flex flex-col gap-3 border-t border-slate-200 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
           <p className="text-slate-500">
-            Page {result.page} of {lastPage} · {result.total.toLocaleString()} records
+            Page {result.page} of {lastPage}, {result.total.toLocaleString()} leads
           </p>
           <div className="flex gap-2">
             <Link
@@ -451,7 +396,7 @@ export default async function ProspectingPage({
                 page: String(Math.max(1, result.page - 1)),
               })}
               aria-disabled={result.page <= 1}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 font-medium aria-disabled:pointer-events-none aria-disabled:opacity-40"
+              className={`${ui.buttonSecondary} aria-disabled:pointer-events-none aria-disabled:opacity-40`}
             >
               <ArrowLeft aria-hidden className="size-4" />
               Previous
@@ -461,7 +406,7 @@ export default async function ProspectingPage({
                 page: String(Math.min(lastPage, result.page + 1)),
               })}
               aria-disabled={result.page >= lastPage}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-2 font-medium aria-disabled:pointer-events-none aria-disabled:opacity-40"
+              className={`${ui.buttonSecondary} aria-disabled:pointer-events-none aria-disabled:opacity-40`}
             >
               Next
               <ArrowRight aria-hidden className="size-4" />
@@ -472,5 +417,24 @@ export default async function ProspectingPage({
       </div>
       </DatasetBulkRoot>
     </div>
+  );
+}
+
+const STAGE_TONES: Record<string, string> = {
+  candidate: "bg-slate-100 text-slate-700",
+  cold: "bg-brand-50 text-brand-800",
+  scoping: "bg-amber-50 text-amber-800",
+  confirmed: "bg-emerald-50 text-emerald-800",
+  closed_lost: "bg-slate-100 text-slate-500",
+  disqualified: "bg-slate-100 text-slate-500",
+  unqualified: "bg-slate-100 text-slate-500",
+  past_event: "bg-slate-100 text-slate-500",
+};
+
+function StagePill({ stageKey, name }: { stageKey: string; name: string }) {
+  return (
+    <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-medium ${STAGE_TONES[stageKey] ?? "bg-slate-100 text-slate-700"}`}>
+      {name}
+    </span>
   );
 }

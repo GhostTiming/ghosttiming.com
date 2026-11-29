@@ -51,10 +51,10 @@ function ContactTileBody({
   return (
     <>
       <p className="font-semibold text-slate-950">{name}</p>
-      {role ? <p className="text-xs font-medium text-cyan-800">{role}</p> : null}
+      {role ? <p className="text-xs font-medium text-brand-800">{role}</p> : null}
       <p className="mt-1 text-sm text-slate-600">
         {email ? (
-          <MailtoLink email={email} className="text-cyan-700 underline hover:text-cyan-900" />
+          <MailtoLink email={email} className="text-brand-700 underline hover:text-brand-900" />
         ) : (
           "No email"
         )}
@@ -141,7 +141,7 @@ export function CrewAssignmentPanel({
             {member.personId ? (
               <Link
                 href={`/contacts/${member.personId}`}
-                className="relative z-10 mt-2 inline-block text-xs font-semibold text-cyan-700"
+                className="relative z-10 mt-2 inline-block text-xs font-semibold text-brand-700"
               >
                 Open contact
               </Link>
@@ -188,7 +188,7 @@ export function CrewAssignmentPanel({
                 {member.freeformName && !member.personId ? (
                   <input type="hidden" name="freeformName" value={member.freeformName} />
                 ) : null}
-                <PendingSubmitButton className="font-semibold text-cyan-700">
+                <PendingSubmitButton className="font-semibold text-brand-700">
                   Save crew member
                 </PendingSubmitButton>
               </form>
@@ -230,7 +230,7 @@ export function CrewAssignmentPanel({
                 <input type="hidden" name="occurrenceId" value={occurrenceId} />
                 <input type="hidden" name="personId" value={person.id} />
                 <PendingSubmitButton
-                  className="w-full rounded-xl border border-slate-200 bg-white p-3 text-left shadow-sm hover:border-cyan-600 hover:bg-cyan-50"
+                  className="w-full rounded-xl border border-slate-200 bg-white p-3 text-left hover:border-brand-600 hover:bg-brand-50"
                   pendingLabel="Adding…"
                 >
                   <ContactTileBody
@@ -238,7 +238,7 @@ export function CrewAssignmentPanel({
                     email={person.email}
                     phone={person.phone}
                   />
-                  <span className="mt-3 inline-block text-xs font-semibold text-cyan-800">
+                  <span className="mt-3 inline-block text-xs font-semibold text-brand-800">
                     Add to crew
                   </span>
                 </PendingSubmitButton>

@@ -43,7 +43,7 @@ export function TableColumnHeader({
       {sortHref ? (
         <Link
           href={sortHref}
-          className="inline-flex items-center gap-1 hover:text-cyan-700"
+          className="inline-flex items-center gap-1 hover:text-brand-700"
         >
           {label}
           <ArrowUpDown aria-hidden className="size-3.5" />

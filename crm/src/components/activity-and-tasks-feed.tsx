@@ -40,7 +40,7 @@ export function ActivityAndTasksFeed({
   const counts = `${countLabel(taskCount, "task", "tasks")} · ${countLabel(activityCount, "activity", "activities")}`;
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <section className="rounded-2xl border border-slate-200 bg-white p-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         {collapsible ? (
           <button
@@ -76,7 +76,7 @@ export function ActivityAndTasksFeed({
                 onClick={() => setFilter(item.key)}
                 className={`rounded-md px-3 py-1.5 text-sm font-medium ${
                   filter === item.key
-                    ? "bg-white text-slate-950 shadow-sm"
+                    ? "bg-white text-slate-950"
                     : "text-slate-600 hover:text-slate-950"
                 }`}
               >

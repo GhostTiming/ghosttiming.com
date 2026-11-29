@@ -184,7 +184,7 @@ export function GlobalSearch() {
           }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
-          className="w-full rounded-lg border border-white/10 bg-white/10 py-2 pr-3 pl-9 text-sm text-white placeholder:text-slate-400 outline-none focus:border-cyan-400 focus:bg-white/15 md:pr-12"
+          className="w-full rounded-lg border border-white/10 bg-white/10 py-2 pr-3 pl-9 text-sm text-white placeholder:text-slate-400 outline-none focus:border-brand-400 focus:bg-white/15 md:pr-12"
         />
         <kbd className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-white/15 px-1.5 py-0.5 text-[10px] font-medium text-slate-400 sm:inline">
           /
@@ -210,7 +210,7 @@ export function GlobalSearch() {
             <>
               {primary.map((group) => (
                 <section key={group.key} className="px-1 py-1">
-                  <h2 className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  <h2 className="px-3 py-1 text-[11px] font-semibold text-slate-400">
                     {group.label}
                   </h2>
                   {group.hits.map((hit) => {
@@ -228,7 +228,7 @@ export function GlobalSearch() {
                         onMouseEnter={() => setActiveIndex(Math.max(0, flatIndex))}
                         onClick={() => goTo(hit.href)}
                         className={`flex w-full flex-col items-start rounded-lg px-3 py-2 text-left ${
-                          active ? "bg-cyan-50" : "hover:bg-slate-50"
+                          active ? "bg-brand-50" : "hover:bg-slate-50"
                         }`}
                       >
                         <span className="text-sm font-medium">{hit.label}</span>
@@ -245,7 +245,7 @@ export function GlobalSearch() {
               {more.length ? (
                 <section className="px-1 py-1">
                   <div className="flex items-center justify-between gap-2 px-3 py-1">
-                    <h2 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    <h2 className="text-[11px] font-semibold text-slate-400">
                       More
                     </h2>
                     <label className="sr-only" htmlFor={`${listId}-more`}>
@@ -283,7 +283,7 @@ export function GlobalSearch() {
                         onMouseEnter={() => setActiveIndex(Math.max(0, flatIndex))}
                         onClick={() => goTo(hit.href)}
                         className={`flex w-full flex-col items-start rounded-lg px-3 py-2 text-left ${
-                          active ? "bg-cyan-50" : "hover:bg-slate-50"
+                          active ? "bg-brand-50" : "hover:bg-slate-50"
                         }`}
                       >
                         <span className="text-sm font-medium">{hit.label}</span>

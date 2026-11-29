@@ -94,11 +94,11 @@ function NavigationProgressInner() {
       aria-live="polite"
       aria-label="Loading"
     >
-      <div className="absolute inset-x-0 top-0 h-1 overflow-hidden bg-cyan-950">
-        <div className="h-full w-1/3 animate-[navigation-progress_1s_ease-in-out_infinite] bg-cyan-400" />
+      <div className="absolute inset-x-0 top-0 h-1 overflow-hidden bg-brand-950">
+        <div className="h-full w-1/3 animate-[navigation-progress_1s_ease-in-out_infinite] bg-brand-400" />
       </div>
       <div className="flex items-center gap-3 rounded-2xl bg-white px-5 py-4 text-sm font-semibold text-slate-800 shadow-xl">
-        <Loader2 aria-hidden className="size-5 animate-spin text-cyan-700" />
+        <Loader2 aria-hidden className="size-5 animate-spin text-brand-700" />
         Loading…
       </div>
     </div>

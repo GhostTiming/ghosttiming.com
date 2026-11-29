@@ -13,17 +13,17 @@ export default async function NewContactPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <header>
-        <Link href="/contacts" className="text-sm font-semibold text-cyan-700">
+        <Link href="/contacts" className="text-sm font-semibold text-brand-700">
           ← Back to contacts
         </Link>
-        <h1 className="mt-2 text-3xl font-bold">Add contact</h1>
+        <h1 className="text-[2rem] font-semibold leading-tight text-slate-900 sm:text-[2.5rem]">Add contact</h1>
         <p className="mt-1 text-slate-600">
           Tie this person to one or more organizations, including event owners and timing companies.
         </p>
       </header>
       <form
         action={createContactAction}
-        className="grid gap-5 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:grid-cols-2"
+        className="grid gap-5 rounded-xl border border-slate-200 bg-white p-6 md:grid-cols-2"
       >
         <label className="text-sm md:col-span-2">
           Display name
@@ -73,7 +73,7 @@ export default async function NewContactPage() {
           <Link href="/contacts" className="rounded-lg border px-4 py-2">
             Cancel
           </Link>
-          <button className="rounded-lg bg-cyan-700 px-5 py-2 font-semibold text-white">
+          <button className="rounded-lg bg-brand-700 px-5 py-2 font-semibold text-white">
             Create contact
           </button>
         </div>

@@ -1,4 +1,4 @@
-import { ArrowLeft, Ban } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { deleteEmailBlacklistAction } from "@/app/blacklist-actions";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
@@ -37,19 +37,14 @@ export default async function EmailBlacklistPage() {
           <ArrowLeft aria-hidden className="size-4" />
           Back to prospecting
         </Link>
-        <h1 className="mt-2 flex items-center gap-2 text-2xl font-bold tracking-tight sm:text-3xl">
-          <Ban aria-hidden className="size-7 text-cyan-700" />
-          Email blacklist
+        <h1 className="text-[2rem] font-semibold leading-tight text-slate-900 sm:text-[2.5rem]">
+Email blacklist
         </h1>
-        <p className="mt-1 max-w-2xl text-sm text-slate-600">
-          Events with a blacklisted email are disqualified automatically, including
-          candidates already in the funnel. Use a full address for one organizer,
-          or @domain.com to catch every race from that company.
-        </p>
+        <p className="mt-0.5 text-[15px] text-slate-600">Organizers you never want to contact. Leads that match are disqualified automatically.</p>
       </header>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
+      <section className="rounded-2xl border border-slate-200 bg-white p-5">
+        <h2 className="text-sm font-semibold text-slate-500">
           Add address
         </h2>
         <div className="mt-3">
@@ -59,7 +54,7 @@ export default async function EmailBlacklistPage() {
 
       <section>
         {entries.length === 0 ? (
-          <p className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-slate-500 shadow-sm">
+          <p className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-slate-500">
             No blacklisted emails yet.
           </p>
         ) : (
@@ -68,7 +63,7 @@ export default async function EmailBlacklistPage() {
             {entries.map((entry) => (
               <article
                 key={entry.id}
-                className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+                className="rounded-xl border border-slate-200 bg-white p-4"
               >
                 <p className="font-medium text-slate-950">{formatBlacklistPattern(entry)}</p>
                 <p className="mt-0.5 text-xs text-slate-500">
@@ -97,7 +92,7 @@ export default async function EmailBlacklistPage() {
           <section className={DESKTOP_TABLE}>
           <div className="overflow-x-auto">
           <table className="w-full min-w-[40rem] text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+            <thead className="bg-slate-50 text-xs text-slate-500">
               <tr>
                 <th className="px-4 py-3">Email / domain</th>
                 <th className="px-4 py-3">Reason</th>

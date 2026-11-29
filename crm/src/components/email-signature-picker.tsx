@@ -20,7 +20,7 @@ export function EmailSignaturePicker({
     return (
       <p className="text-sm text-slate-500">
         No signatures yet.{" "}
-        <Link href="/settings#email-signatures" className="font-semibold text-cyan-800 underline">
+        <Link href="/settings#email-signatures" className="font-semibold text-brand-800 underline">
           Add one in Settings
         </Link>
         .

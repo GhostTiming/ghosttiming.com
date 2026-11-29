@@ -79,7 +79,7 @@ export function GoogleConnectionControl({
                           google.expired && item.google_sub === google.connection?.google_sub,
                         )}
                         {badges.length ? (
-                          <span className="block text-[11px] text-cyan-800">{badges.join(" · ")}</span>
+                          <span className="block text-[11px] text-brand-800">{badges.join(" · ")}</span>
                         ) : null}
                       </li>
                     );
@@ -106,7 +106,7 @@ export function GoogleConnectionControl({
                 </p>
               ) : null}
               {google.progress ? (
-                <p className="text-cyan-800">{google.progress.label}</p>
+                <p className="text-brand-800">{google.progress.label}</p>
               ) : null}
               {google.error ? <p className="text-red-700">{google.error}</p> : null}
               {google.connection?.gmail_last_error ? (
@@ -194,7 +194,7 @@ export function GoogleConnectionControl({
                 people already in the CRM is pulled in automatically. Backfill still loads older
                 mail. Choose default send and calendar
                 accounts in{" "}
-                <Link href="/settings#google" className="font-semibold text-cyan-800">
+                <Link href="/settings#google" className="font-semibold text-brand-800">
                   Settings
                 </Link>
                 .
@@ -210,12 +210,19 @@ export function GoogleConnectionControl({
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="rounded-lg px-3 py-2 text-left text-xs text-slate-200 hover:bg-white/10"
+        title={google.connection?.google_email ? `${label} (${google.connection.google_email})` : label}
+        aria-expanded={open}
+        className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm text-slate-300 hover:bg-white/10 hover:text-white"
       >
-        <span className="block font-medium">{label}</span>
-        {google.connection?.google_email ? (
-          <span className="block text-[11px] text-slate-400">{google.connection.google_email}</span>
-        ) : null}
+        <span
+          aria-hidden
+          className={`size-2 rounded-full ${
+            connected && !google.expired && google.connection?.gmail_status !== "error"
+              ? "bg-emerald-400"
+              : "bg-amber-400"
+          }`}
+        />
+        <span className="max-w-40 truncate">{connected ? "Google" : label}</span>
       </button>
       {open ? panel : null}
     </div>

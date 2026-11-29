@@ -19,7 +19,7 @@ export default function SignInPage() {
             className="mx-auto h-24 w-auto"
             priority
           />
-          <h1 className="mt-4 text-2xl font-bold">Race CRM</h1>
+          <h1 className="mt-4 text-4xl font-semibold text-white">Ghost Timing CRM</h1>
         </div>
         <p className="mb-6 text-sm leading-6 text-slate-300">
           Sign in with an approved Google account to work with leads and tasks.

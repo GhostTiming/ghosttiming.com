@@ -10,7 +10,7 @@ export function CopyEventStartTimeButton({
   return (
     <button
       type="button"
-      className="text-xs font-semibold text-cyan-700 hover:text-cyan-900"
+      className="text-xs font-semibold text-brand-700 hover:text-brand-900"
       onClick={(event) => {
         const form = event.currentTarget.form;
         const input = form?.querySelector<HTMLInputElement>(

@@ -18,7 +18,7 @@ export function ExpandableDescription({ text }: { text: string }) {
       {canCollapse ? (
         <button
           type="button"
-          className="mt-2 text-sm font-semibold text-cyan-700 hover:text-cyan-900"
+          className="mt-2 text-sm font-semibold text-brand-700 hover:text-brand-900"
           aria-expanded={expanded}
           onClick={() => setExpanded((open) => !open)}
         >

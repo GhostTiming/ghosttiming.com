@@ -177,13 +177,13 @@ export function ActivityComposer({
   }
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+    <section className="rounded-2xl border border-slate-200 bg-white p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-bold">Log an activity</h2>
         <button
           type="button"
           onClick={openMeeting}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-200 bg-cyan-50 px-3 py-1.5 text-sm font-semibold text-cyan-800 hover:bg-cyan-100"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 px-3 py-1.5 text-sm font-semibold text-brand-800 hover:bg-brand-100"
         >
           <CalendarPlus aria-hidden className="size-4" />
           Schedule meeting
@@ -435,7 +435,7 @@ export function ActivityComposer({
             <PendingSubmitButton
               disabled={busy || (meetingMode && !connected)}
               pendingLabel={meetingMode ? "Sending invite…" : "Saving…"}
-              className="inline-flex justify-self-start rounded-lg bg-cyan-600 px-5 py-2.5 font-semibold text-white hover:bg-cyan-700 disabled:opacity-60"
+              className="inline-flex justify-self-start rounded-lg bg-brand-600 px-5 py-2.5 font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
             >
               {busy ? (
                 <span className="inline-flex items-center gap-1.5">

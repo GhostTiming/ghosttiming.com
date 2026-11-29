@@ -223,31 +223,31 @@ export default async function OrganizationDetailPage({
       </Link>
       <header className="rounded-2xl bg-slate-950 p-6 text-white">
         <div className="flex items-start gap-4">
-          <span className="grid size-12 place-items-center rounded-xl bg-cyan-400 text-slate-950">
+          <span className="grid size-12 place-items-center rounded-xl bg-brand-400 text-slate-950">
             <Building2 className="size-6" />
           </span>
           <div>
-            <h1 className="text-3xl font-bold">{organization.name}</h1>
+            <h1 className="text-[2rem] font-semibold leading-tight text-slate-900 sm:text-[2.5rem]">{organization.name}</h1>
             <p className="mt-1 capitalize text-slate-300">
               {organization.roles.map((role) => role.replaceAll("_", " ")).join(" · ")}
             </p>
           </div>
         </div>
         <div className="mt-5 flex flex-wrap gap-5 text-sm text-slate-300">
-          {organization.email ? <MailtoLink email={organization.email} className="underline decoration-cyan-400/70 hover:text-white">{organization.email}</MailtoLink> : null}
+          {organization.email ? <MailtoLink email={organization.email} className="underline decoration-brand-400/70 hover:text-white">{organization.email}</MailtoLink> : null}
           {organization.phone ? <a href={`tel:${organization.phone}`}>{organization.phone}</a> : null}
           {organization.website ? <ExternalHref className="underline" href={organization.website}>Website</ExternalHref> : null}
           {organization.address ? <span>{organization.address}</span> : null}
         </div>
       </header>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section className="rounded-xl border border-slate-200 bg-white p-5">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-bold">Organization details</h2>
           {edit === "details" ? (
             <Link href={`/organizations/${organization.id}`} className="text-sm font-semibold text-slate-600">Cancel</Link>
           ) : (
-            <Link href={`/organizations/${organization.id}?edit=details`} className="text-sm font-semibold text-cyan-700">Edit</Link>
+            <Link href={`/organizations/${organization.id}?edit=details`} className="text-sm font-semibold text-brand-700">Edit</Link>
           )}
         </div>
         {edit === "details" ? (
@@ -264,13 +264,13 @@ export default async function OrganizationDetailPage({
             <label className="text-sm">ZIP code<input name="zipcode" defaultValue={organization.zipcode ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
             <fieldset className="sm:col-span-2"><legend className="mb-2 text-sm">Roles</legend><div className="flex flex-wrap gap-4">{[["direct_client", "Direct client"], ["event_owner", "Event owner"], ["timing_company", "Timing company"], ["other", "Other"]].map(([value, label]) => <label key={value} className="text-sm"><input type="checkbox" name="roles" value={value} defaultChecked={organization.roles.includes(value)} className="mr-2" />{label}</label>)}</div></fieldset>
             <label className="text-sm sm:col-span-2">Notes<textarea name="notes" rows={4} defaultValue={organization.notes ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
-            <button className="rounded-lg bg-cyan-700 px-4 py-2 font-semibold text-white sm:col-span-2">Save organization</button>
+            <button className="rounded-lg bg-brand-700 px-4 py-2 font-semibold text-white sm:col-span-2">Save organization</button>
           </form>
         ) : (
           <dl className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
-            <div><dt className="text-slate-500">Email</dt><dd>{organization.email ? <MailtoLink email={organization.email} className="text-cyan-700 underline hover:text-cyan-900" /> : "Not set"}</dd></div>
+            <div><dt className="text-slate-500">Email</dt><dd>{organization.email ? <MailtoLink email={organization.email} className="text-brand-700 underline hover:text-brand-900" /> : "Not set"}</dd></div>
             <div><dt className="text-slate-500">Phone</dt><dd>{organization.phone ?? "Not set"}</dd></div>
-            <div><dt className="text-slate-500">Website</dt><dd>{organization.website ? <ExternalHref className="text-cyan-700 underline" href={organization.website}>{organization.website}</ExternalHref> : "Not set"}</dd></div>
+            <div><dt className="text-slate-500">Website</dt><dd>{organization.website ? <ExternalHref className="text-brand-700 underline" href={organization.website}>{organization.website}</ExternalHref> : "Not set"}</dd></div>
             <div><dt className="text-slate-500">Address</dt><dd>{organization.address || "Not set"}</dd></div>
             <div className="sm:col-span-2"><dt className="text-slate-500">Notes</dt><dd className="whitespace-pre-wrap">{organization.notes ?? "None"}</dd></div>
           </dl>
@@ -278,13 +278,13 @@ export default async function OrganizationDetailPage({
       </section>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="rounded-xl border border-slate-200 bg-white p-5">
           <h2 className="text-lg font-bold">Contacts</h2>
           <div className="mt-4 divide-y divide-slate-100">
             {people.rows.map((person) => (
               <details key={person.id} className="py-3 first:pt-0">
                 <summary className="cursor-pointer">
-                  <Link href={`/contacts/${person.id}`} className="font-semibold text-cyan-700 hover:text-cyan-900">
+                  <Link href={`/contacts/${person.id}`} className="font-semibold text-brand-700 hover:text-brand-900">
                     {person.display_name}
                   </Link>
                   <span className="ml-2 text-sm text-slate-500">
@@ -292,7 +292,7 @@ export default async function OrganizationDetailPage({
                     {person.email ? (
                       <>
                         {person.title || person.phone ? " · " : null}
-                        <MailtoLink email={person.email} className="text-cyan-700 underline hover:text-cyan-900" />
+                        <MailtoLink email={person.email} className="text-brand-700 underline hover:text-brand-900" />
                       </>
                     ) : null}
                   </span>
@@ -314,7 +314,7 @@ export default async function OrganizationDetailPage({
                   <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="doNotContact" defaultChecked={person.do_not_contact} /> Do not contact</label>
                   <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="emailOptOut" defaultChecked={person.email_opt_out} /> Email opt-out</label>
                   <label className="text-sm sm:col-span-2">Notes<textarea name="notes" defaultValue={person.notes ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
-                  <button className="rounded-lg bg-cyan-700 px-3 py-2 font-semibold text-white sm:col-span-2">Save contact</button>
+                  <button className="rounded-lg bg-brand-700 px-3 py-2 font-semibold text-white sm:col-span-2">Save contact</button>
                 </form>
                 <form action={archiveOrganizationPersonAction} className="mt-2">
                   <input type="hidden" name="organizationId" value={organization.id} />
@@ -331,26 +331,26 @@ export default async function OrganizationDetailPage({
             <label className="text-sm">Title<input name="title" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
             <label className="text-sm">Phone<input name="phone" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
             <label className="text-sm sm:col-span-2">Email<input name="email" type="email" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-            <button className="inline-flex items-center justify-center gap-2 rounded-lg bg-cyan-700 px-4 py-2 font-semibold text-white sm:col-span-2">
+            <button className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-700 px-4 py-2 font-semibold text-white sm:col-span-2">
               <UserPlus className="size-4" /> Add contact
             </button>
           </form>
         </section>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="rounded-xl border border-slate-200 bg-white p-5">
           <h2 className="text-lg font-bold">Organization relationships</h2>
           <div className="mt-4 space-y-2">
             {relationships.rows.map((relationship) => (
               <details key={relationship.id} className="rounded-lg bg-slate-50 p-3 text-sm">
                 <summary className="cursor-pointer">{organization.name} {relationship.direction}{" "}
-                  <Link className="font-semibold text-cyan-700" href={`/organizations/${relationship.related_id}`}>{relationship.related_name}</Link>
+                  <Link className="font-semibold text-brand-700" href={`/organizations/${relationship.related_id}`}>{relationship.related_name}</Link>
                 </summary>
                 <form action={updateOrganizationRelationshipAction} className="mt-3 space-y-2">
                   <input type="hidden" name="organizationId" value={organization.id} />
                   <input type="hidden" name="relationshipId" value={relationship.id} />
                   <label className="block">Relationship type<input required name="relationshipType" defaultValue={relationship.relationship_type} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
                   <label className="block">Notes<input name="notes" defaultValue={relationship.notes ?? ""} className="mt-1 w-full rounded-lg border px-3 py-2" /></label>
-                  <button className="font-semibold text-cyan-700">Save relationship</button>
+                  <button className="font-semibold text-brand-700">Save relationship</button>
                 </form>
                 <form action={removeOrganizationRelationshipAction} className="mt-2">
                   <input type="hidden" name="organizationId" value={organization.id} />
@@ -373,16 +373,16 @@ export default async function OrganizationDetailPage({
           </form>
         </section>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="rounded-xl border border-slate-200 bg-white p-5">
           <h2 className="text-lg font-bold">Events</h2>
           <div className="mt-4 space-y-3">
             {events.rows.map((event) => (
               <Link
                 key={event.id}
                 href={`/events/${event.id}`}
-                className="flex items-center gap-3 rounded-lg bg-slate-50 p-3 hover:ring-2 hover:ring-cyan-500"
+                className="flex items-center gap-3 rounded-lg bg-slate-50 p-3 hover:ring-2 hover:ring-brand-500"
               >
-                <CalendarDays className="size-5 shrink-0 text-cyan-700" />
+                <CalendarDays className="size-5 shrink-0 text-brand-700" />
                 <div className="min-w-0">
                   <p className="font-semibold">{event.name}</p>
                   <p className="text-sm text-slate-500">{yearLabel(event)}</p>
@@ -393,12 +393,12 @@ export default async function OrganizationDetailPage({
           </div>
         </section>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="rounded-xl border border-slate-200 bg-white p-5">
           <h2 className="text-lg font-bold">Booking history</h2>
           <div className="mt-4 space-y-3">
             {bookings.rows.map((booking) => (
-              <Link key={booking.id} href={`/bookings/${booking.id}`} className="flex items-center gap-3 rounded-lg bg-slate-50 p-3 hover:ring-2 hover:ring-cyan-500">
-                <CalendarDays className="size-5 text-cyan-700" />
+              <Link key={booking.id} href={`/bookings/${booking.id}`} className="flex items-center gap-3 rounded-lg bg-slate-50 p-3 hover:ring-2 hover:ring-brand-500">
+                <CalendarDays className="size-5 text-brand-700" />
                 <div>
                   <p className="font-semibold">{booking.event_name}</p>
                   <p className="text-sm text-slate-500">{booking.race_date ? formatDate(booking.race_date) : "Date TBD"} · {booking.stage_name}</p>

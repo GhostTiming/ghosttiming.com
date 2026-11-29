@@ -1,6 +1,5 @@
 "use client";
 
-import { Flag } from "lucide-react";
 import { useState } from "react";
 
 const sizeClass = {
@@ -21,7 +20,6 @@ function EventLogoInner({
   url,
   name,
   size = "list",
-  tone = "light",
 }: {
   url?: string | null;
   name: string;
@@ -30,22 +28,9 @@ function EventLogoInner({
 }) {
   const [failed, setFailed] = useState(false);
   const frame = `${sizeClass[size]} shrink-0 overflow-hidden rounded-lg`;
-  const placeholderTone =
-    tone === "dark"
-      ? "bg-cyan-900 text-cyan-100"
-      : "bg-cyan-100 text-cyan-800";
 
-  if (!url || failed) {
-    return (
-      <span
-        aria-hidden
-        className={`inline-flex items-center justify-center ${frame} ${placeholderTone}`}
-        title={name}
-      >
-        <Flag className={size === "header" ? "size-5" : "size-3.5"} />
-      </span>
-    );
-  }
+  // No logo, no placeholder: a generic icon on every row is just noise.
+  if (!url || failed) return null;
 
   return (
     // External catalog logos come from arbitrary CDNs.

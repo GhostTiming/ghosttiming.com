@@ -27,7 +27,7 @@ export type PipelineStageActionResult = {
 } | void;
 
 const toneClass: Record<PipelineStageTone, string> = {
-  live: "peer-checked:bg-cyan-700",
+  live: "peer-checked:bg-brand-700",
   won: "peer-checked:bg-emerald-700",
   lost: "peer-checked:bg-slate-800",
 };
@@ -45,7 +45,7 @@ export function PipelineStagePath({
   stages,
   pipeline,
   label = "Pipeline stage",
-  hint = "Select a stage, then apply.",
+  hint = "",
   ariaLabel = "Pipeline stage",
   variant = "card",
   onSubmit,
@@ -94,7 +94,7 @@ export function PipelineStagePath({
       className={
         variant === "embedded"
           ? "mt-5 border-t border-slate-200 pt-4"
-          : "rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+          : "rounded-2xl border border-slate-200 bg-white p-5"
       }
     >
       {Object.entries(hiddenFields).map(([name, value]) => (
@@ -102,12 +102,12 @@ export function PipelineStagePath({
       ))}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
+          <h2 className="text-sm font-semibold text-slate-500">
             {label}
           </h2>
-          <p className="mt-1 text-sm text-slate-600">{hint}</p>
+          {hint ? <p className="mt-1 text-sm text-slate-600">{hint}</p> : null}
         </div>
-        <PendingSubmitButton className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 disabled:opacity-60">
+        <PendingSubmitButton className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60">
           Apply stage
         </PendingSubmitButton>
       </div>
@@ -138,7 +138,7 @@ export function PipelineStagePath({
               className="peer sr-only"
             />
             <span
-              className={`pointer-events-none flex min-h-12 w-full items-center justify-center px-2 py-2 text-center text-xs font-semibold leading-tight text-slate-600 peer-focus-visible:ring-2 peer-focus-visible:ring-cyan-600 peer-checked:text-white ${toneClass[stageTone(pipeline, stage.key)]}`}
+              className={`pointer-events-none flex min-h-12 w-full items-center justify-center px-2 py-2 text-center text-xs font-semibold leading-tight text-slate-600 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-600 peer-checked:text-white ${toneClass[stageTone(pipeline, stage.key)]}`}
             >
               {stage.name}
             </span>

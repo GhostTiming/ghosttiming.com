@@ -256,7 +256,7 @@ export function RenewBookingDialog({
                   </button>
                   <PendingSubmitButton
                     pendingLabel="Creating…"
-                    className="rounded-lg bg-cyan-700 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-800 disabled:opacity-60"
+                    className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800 disabled:opacity-60"
                   >
                     Create renewal
                   </PendingSubmitButton>

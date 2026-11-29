@@ -1,7 +1,6 @@
 import { Plus } from "lucide-react";
 import Link from "next/link";
 import { bulkUpdateOrganizationsAction } from "@/app/bulk-actions";
-import { createOrganizationAction } from "@/app/organization-actions";
 import { DatasetBulkBar, DatasetBulkRoot, DatasetCheckbox, DatasetHeaderCheckbox } from "@/components/dataset-bulk";
 import { FilterChipNav } from "@/components/filter-chip-nav";
 import { MailtoLink } from "@/components/crm-links";
@@ -195,17 +194,14 @@ export default async function OrganizationsPage({
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm font-semibold uppercase tracking-wider text-cyan-700">
-            Relationships
-          </p>
-          <h1 className="text-2xl font-bold text-slate-950 sm:text-3xl">Organizations</h1>
+          <h1 className="text-[2rem] font-semibold leading-tight text-slate-900 sm:text-[2.5rem]">Organizations</h1>
           <p className="mt-1 text-slate-600">
             Clients, event owners, timing companies, and their people.
           </p>
         </div>
         {access.isSuperAdmin ? (
         <Link href="/organizations/new"
-          className="w-full rounded-lg bg-cyan-700 px-4 py-2 text-center text-sm font-semibold text-white sm:w-auto">
+          className="w-full rounded-lg bg-brand-700 px-4 py-2 text-center text-sm font-semibold text-white sm:w-auto">
           <Plus className="mr-1 inline size-4" /> Add organization
         </Link>
         ) : null}
@@ -243,7 +239,7 @@ export default async function OrganizationsPage({
       />
       <MobileColumnFilters pathname="/organizations" params={current} filters={mobileFilters} />
 
-      <div className={`grid gap-6 ${access.isSuperAdmin ? "lg:grid-cols-[1fr_23rem]" : ""}`}>
+      <div className="space-y-6">
         <DatasetBulkRoot>
         <div className="space-y-3">
         {access.isSuperAdmin ? (
@@ -263,14 +259,14 @@ export default async function OrganizationsPage({
           {organizations.rows.map((organization) => (
             <article
               key={organization.id}
-              className="relative rounded-xl border border-slate-200 bg-white p-3 shadow-sm"
+              className="relative rounded-xl border border-slate-200 bg-white p-3"
             >
               <div className="flex items-start gap-3">
                 {access.isSuperAdmin ? <DatasetCheckbox id={organization.id} /> : null}
                 <div className="min-w-0 flex-1 space-y-1">
                   <ListRowLink
                     href={`/organizations/${organization.id}`}
-                    className="font-semibold text-cyan-700 hover:text-cyan-900"
+                    className="font-semibold text-brand-700 hover:text-brand-900"
                   >
                     {organization.name}
                   </ListRowLink>
@@ -281,7 +277,7 @@ export default async function OrganizationsPage({
                     {organization.email ? (
                       <MailtoLink
                         email={organization.email}
-                        className="text-cyan-700 underline hover:text-cyan-900"
+                        className="text-brand-700 underline hover:text-brand-900"
                       />
                     ) : (
                       "No email"
@@ -304,7 +300,7 @@ export default async function OrganizationsPage({
         <section className={DESKTOP_TABLE}>
           <div className={TABLE_SCROLL}>
             <table className="w-full min-w-[720px] text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+              <thead className="bg-slate-50 text-xs text-slate-500">
                 <tr>
                   {access.isSuperAdmin ? (
                   <th className="w-10 px-4 py-3">
@@ -341,7 +337,7 @@ export default async function OrganizationsPage({
                     <td className="px-4 py-3">
                       <ListRowLink
                         href={`/organizations/${organization.id}`}
-                        className="font-semibold text-cyan-700 hover:text-cyan-900"
+                        className="font-semibold text-brand-700 hover:text-brand-900"
                       >
                         <span>
                           <span className="block">{organization.name}</span>
@@ -355,7 +351,7 @@ export default async function OrganizationsPage({
                       {organization.email ? (
                         <MailtoLink
                           email={organization.email}
-                          className="text-cyan-700 underline hover:text-cyan-900"
+                          className="text-brand-700 underline hover:text-brand-900"
                         />
                       ) : (
                         "—"
@@ -380,38 +376,6 @@ export default async function OrganizationsPage({
         </div>
         </DatasetBulkRoot>
 
-        {access.isSuperAdmin ? (
-        <aside className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="flex items-center gap-2 text-lg font-bold">
-            <Plus className="size-5 text-cyan-700" /> Add organization
-          </h2>
-          <form action={createOrganizationAction} className="mt-4 space-y-3">
-            <label className="block text-sm">Name<input required name="name" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-            <label className="block text-sm">Website<input name="website" type="url" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-            <label className="block text-sm">Email<input name="email" type="email" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-            <label className="block text-sm">Phone<input name="phone" type="tel" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-            <fieldset>
-              <legend className="mb-2 text-sm">Roles</legend>
-              <div className="grid grid-cols-2 gap-2 text-sm">
-                {[
-                  ["direct_client", "Direct client"],
-                  ["event_owner", "Event owner"],
-                  ["timing_company", "Timing company"],
-                  ["other", "Other"],
-                ].map(([value, label]) => (
-                  <label key={value} className="flex items-center gap-2">
-                    <input type="checkbox" name="roles" value={value} /> {label}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <label className="block text-sm">Notes<textarea name="notes" rows={3} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" /></label>
-            <button className="w-full rounded-lg bg-cyan-700 px-4 py-2 font-semibold text-white">
-              Create organization
-            </button>
-          </form>
-        </aside>
-        ) : null}
       </div>
     </div>
   );

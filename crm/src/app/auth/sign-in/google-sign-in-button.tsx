@@ -26,7 +26,7 @@ export function GoogleSignInButton() {
         type="button"
         onClick={signIn}
         disabled={isPending}
-        className="flex w-full items-center justify-center gap-3 rounded-xl bg-white px-4 py-3 font-semibold text-slate-900 shadow-sm ring-1 ring-slate-300 transition hover:bg-slate-50 disabled:cursor-wait disabled:opacity-60"
+        className="flex w-full items-center justify-center gap-3 rounded-xl bg-white px-4 py-3 font-semibold text-slate-900 ring-1 ring-slate-300 transition hover:bg-slate-50 disabled:cursor-wait disabled:opacity-60"
       >
         <span aria-hidden className="text-lg font-bold text-blue-600">
           G

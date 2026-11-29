@@ -226,16 +226,13 @@ export default async function ContactsPage({
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm font-semibold uppercase tracking-wider text-cyan-700">
-            Relationships
-          </p>
-          <h1 className="text-2xl font-bold text-slate-950 sm:text-3xl">Contacts</h1>
+          <h1 className="text-[2rem] font-semibold leading-tight text-slate-900 sm:text-[2.5rem]">Contacts</h1>
           <p className="mt-1 text-slate-600">{viewCopy[view]}</p>
         </div>
         {view !== "prospects" && access.canAccessOperations ? (
           <Link
             href="/contacts/new"
-            className="w-full rounded-lg bg-cyan-700 px-4 py-2 text-center text-sm font-semibold text-white sm:w-auto"
+            className="w-full rounded-lg bg-brand-700 px-4 py-2 text-center text-sm font-semibold text-white sm:w-auto"
           >
             <Plus className="mr-1 inline size-4" /> Add contact
           </Link>
@@ -360,7 +357,7 @@ export default async function ContactsPage({
       <section className={DESKTOP_TABLE}>
         <div className={TABLE_SCROLL}>
           <table className="w-full min-w-[720px] text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+            <thead className="bg-slate-50 text-xs text-slate-500">
               <tr>
                 {access.canAccessOperations ? (
                 <th className="w-10 px-4 py-3">
@@ -459,7 +456,7 @@ export default async function ContactsPage({
                     {contact.href ? (
                       <ListRowLink
                         href={contact.href}
-                        className="font-semibold text-cyan-700 hover:text-cyan-900"
+                        className="font-semibold text-brand-700 hover:text-brand-900"
                       >
                         {contact.display_name}
                       </ListRowLink>
@@ -473,7 +470,7 @@ export default async function ContactsPage({
                     {contact.email ? (
                       <MailtoLink
                         email={contact.email}
-                        className="text-cyan-700 underline hover:text-cyan-900"
+                        className="text-brand-700 underline hover:text-brand-900"
                       />
                     ) : (
                       "—"
@@ -524,21 +521,21 @@ function PersonCard({
   checkboxId?: string | null;
 }) {
   const title = href ? (
-    <ListRowLink href={href} className="font-semibold text-cyan-700 hover:text-cyan-900">
+    <ListRowLink href={href} className="font-semibold text-brand-700 hover:text-brand-900">
       {name}
     </ListRowLink>
   ) : (
     <p className="font-semibold text-slate-900">{name}</p>
   );
   return (
-    <article className="relative rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+    <article className="relative rounded-xl border border-slate-200 bg-white p-3">
       <div className="flex items-start gap-3">
         {checkboxId ? <DatasetCheckbox id={checkboxId} /> : null}
         <div className="min-w-0 flex-1 space-y-1">
           {title}
           <p className="text-sm text-slate-600">
             {email ? (
-              <MailtoLink email={email} className="text-cyan-700 underline hover:text-cyan-900" />
+              <MailtoLink email={email} className="text-brand-700 underline hover:text-brand-900" />
             ) : (
               "No email"
             )}
@@ -583,14 +580,14 @@ function PersonCells({
       <td className="px-4 py-3">
         <ListRowLink
           href={href}
-          className="font-semibold text-cyan-700 hover:text-cyan-900"
+          className="font-semibold text-brand-700 hover:text-brand-900"
         >
           {name}
         </ListRowLink>
       </td>
       <td className="px-4 py-3">
         {email ? (
-          <MailtoLink email={email} className="text-cyan-700 underline hover:text-cyan-900" />
+          <MailtoLink email={email} className="text-brand-700 underline hover:text-brand-900" />
         ) : (
           "—"
         )}

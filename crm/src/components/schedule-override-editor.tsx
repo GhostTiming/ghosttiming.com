@@ -44,7 +44,7 @@ export function ScheduleOverrideEditor({
           <button
             type="button"
             onClick={() => setEditing((open) => !open)}
-            className="inline-flex items-center gap-1 text-sm font-semibold text-cyan-700 hover:text-cyan-900"
+            className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:text-brand-900"
           >
             <Pencil className="size-3.5" aria-hidden="true" />
             {editing ? "Hide overrides" : "Edit"}

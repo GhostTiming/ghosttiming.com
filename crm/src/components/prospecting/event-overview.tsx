@@ -55,14 +55,14 @@ function TagPills({ label, tags }: { label: string; tags: string[] }) {
   if (!tags.length) return null;
   return (
     <div>
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+      <h3 className="text-xs font-semibold text-slate-500">
         {label}
       </h3>
       <ul className="mt-2 flex flex-wrap gap-2">
         {tags.map((tag) => (
           <li
             key={tag}
-            className="rounded-full bg-cyan-50 px-2.5 py-1 text-xs font-semibold text-cyan-900"
+            className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-semibold text-brand-900"
           >
             {tag}
           </li>
@@ -87,7 +87,7 @@ function ListingActions({
       {runVibesUrl ? (
         <ExternalHref
           href={runVibesUrl}
-          className="text-sm font-semibold text-cyan-700 hover:text-cyan-900"
+          className="text-sm font-semibold text-brand-700 hover:text-brand-900"
         >
           Open on Get Run Vibes
         </ExternalHref>
@@ -98,7 +98,7 @@ function ListingActions({
           <input type="hidden" name="occurrenceId" value={resync.occurrenceId} />
           <PendingSubmitButton
             pendingLabel="Re-syncing…"
-            className="inline-flex items-center gap-1 text-sm font-semibold text-cyan-700 hover:text-cyan-900 disabled:opacity-60"
+            className="inline-flex items-center gap-1 text-sm font-semibold text-brand-700 hover:text-brand-900 disabled:opacity-60"
           >
             <RefreshCw className="size-3.5" aria-hidden="true" />
             Refresh from online listing
@@ -174,7 +174,7 @@ export function CatalogEventOverview({
       {variant === "standalone" ? (
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
+            <h2 className="text-sm font-semibold text-slate-500">
               Event overview
             </h2>
             <p className="mt-1 text-sm text-slate-600">
@@ -187,7 +187,7 @@ export function CatalogEventOverview({
         <ListingActions runVibesUrl={runVibesUrl} resync={resync} uncouple={uncouple} />
       ) : (
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <h3 className="text-xs font-semibold text-slate-500">
             Online listing
           </h3>
           <ListingActions runVibesUrl={runVibesUrl} resync={resync} uncouple={uncouple} />
@@ -197,15 +197,15 @@ export function CatalogEventOverview({
       {variant === "standalone" ? (
         <dl className="mt-4 grid gap-4 sm:grid-cols-3">
           <div>
-            <dt className="text-xs font-semibold uppercase tracking-wider text-slate-500">Date</dt>
+            <dt className="text-xs font-semibold text-slate-500">Date</dt>
             <dd className="mt-1 font-medium text-slate-950">{dateLabel}</dd>
           </div>
           <div>
-            <dt className="text-xs font-semibold uppercase tracking-wider text-slate-500">Time</dt>
+            <dt className="text-xs font-semibold text-slate-500">Time</dt>
             <dd className="mt-1 font-medium text-slate-950">{timeLabel}</dd>
           </div>
           <div>
-            <dt className="text-xs font-semibold uppercase tracking-wider text-slate-500">Location</dt>
+            <dt className="text-xs font-semibold text-slate-500">Location</dt>
             <dd className="mt-1 font-medium text-slate-950">
               {place || listing.location || "Location unknown"}
             </dd>
@@ -236,7 +236,7 @@ export function CatalogEventOverview({
 
         {offerings.length ? (
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <h3 className="text-xs font-semibold text-slate-500">
               Distances
             </h3>
             <ul className="mt-2 flex flex-wrap gap-2">
@@ -271,7 +271,7 @@ export function CatalogEventOverview({
         ) : null}
 
         <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <h3 className="text-xs font-semibold text-slate-500">
             Original RunSignup description
           </h3>
           <div className="mt-2">
@@ -298,7 +298,7 @@ export function CatalogEventOverview({
 
   if (collapsible) {
     return (
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <section className="rounded-2xl border border-slate-200 bg-white p-4">
         <details>
           <summary className="cursor-pointer text-sm font-semibold text-slate-900">
             Race details
@@ -315,7 +315,7 @@ export function CatalogEventOverview({
   }
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <section className="rounded-2xl border border-slate-200 bg-white p-5">
       {body}
     </section>
   );
