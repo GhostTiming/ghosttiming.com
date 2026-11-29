@@ -189,11 +189,8 @@ export default async function EventDetailPage({
       <Link href="/events" className="inline-flex items-center gap-2 text-sm font-medium text-slate-600">
         <ArrowLeft className="size-4" /> Back to events
       </Link>
-      <header className="rounded-2xl bg-slate-950 p-6 text-white">
-        <p className="text-sm font-semibold text-brand-300">
-          Standing event
-        </p>
-        <h1 className="text-[2rem] font-semibold leading-tight text-slate-900 sm:text-[2.5rem]">
+      <header className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+        <h1 className="flex items-center gap-3 text-[2rem] font-semibold leading-tight text-slate-900 sm:text-[2.5rem]">
           <EventLogo
             url={data.event.logo_url}
             name={data.event.name}
@@ -202,12 +199,12 @@ export default async function EventDetailPage({
           />
           {data.event.name}
         </h1>
-        <p className="mt-2 text-slate-300">
+        <p className="mt-2 text-slate-600">
           {data.event.owner_name ?? "No owner set"} · {data.occurrences.length}{" "}
           {data.occurrences.length === 1 ? "year" : "years"}
         </p>
         {data.event.website ? (
-          <ExternalHref href={data.event.website} className="mt-3 inline-block text-sm text-brand-300 underline">
+          <ExternalHref href={data.event.website} className="mt-3 inline-block text-sm text-brand-700 underline">
             {data.event.website}
           </ExternalHref>
         ) : null}

@@ -1,5 +1,5 @@
 import { ExternalHref, MailtoLink } from "@/components/crm-links";
-import { ArrowLeft, Building2, CalendarDays, UserPlus } from "lucide-react";
+import { ArrowLeft, CalendarDays, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -221,20 +221,17 @@ export default async function OrganizationDetailPage({
       <Link href="/organizations" className="inline-flex items-center gap-2 text-sm font-medium text-slate-600">
         <ArrowLeft className="size-4" /> Back to organizations
       </Link>
-      <header className="rounded-2xl bg-slate-950 p-6 text-white">
+      <header className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
         <div className="flex items-start gap-4">
-          <span className="grid size-12 place-items-center rounded-xl bg-brand-400 text-slate-950">
-            <Building2 className="size-6" />
-          </span>
           <div>
             <h1 className="text-[2rem] font-semibold leading-tight text-slate-900 sm:text-[2.5rem]">{organization.name}</h1>
-            <p className="mt-1 capitalize text-slate-300">
+            <p className="mt-1 capitalize text-slate-600">
               {organization.roles.map((role) => role.replaceAll("_", " ")).join(" · ")}
             </p>
           </div>
         </div>
-        <div className="mt-5 flex flex-wrap gap-5 text-sm text-slate-300">
-          {organization.email ? <MailtoLink email={organization.email} className="underline decoration-brand-400/70 hover:text-white">{organization.email}</MailtoLink> : null}
+        <div className="mt-5 flex flex-wrap gap-5 text-sm text-slate-600">
+          {organization.email ? <MailtoLink email={organization.email} className="underline decoration-brand-300 hover:text-brand-700">{organization.email}</MailtoLink> : null}
           {organization.phone ? <a href={`tel:${organization.phone}`}>{organization.phone}</a> : null}
           {organization.website ? <ExternalHref className="underline" href={organization.website}>Website</ExternalHref> : null}
           {organization.address ? <span>{organization.address}</span> : null}

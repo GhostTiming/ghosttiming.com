@@ -1,4 +1,4 @@
-import { ArrowLeft, UserRound } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -110,15 +110,12 @@ export default async function ContactDetailPage({
       <Link href="/contacts" className="inline-flex items-center gap-2 text-sm font-medium text-slate-600">
         <ArrowLeft className="size-4" /> Back to contacts
       </Link>
-      <header className="rounded-2xl bg-slate-950 p-6 text-white">
+      <header className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
         <div className="flex items-start gap-4">
-          <span className="grid size-12 place-items-center rounded-xl bg-brand-400 text-slate-950">
-            <UserRound className="size-6" />
-          </span>
           <div>
             <h1 className="text-[2rem] font-semibold leading-tight text-slate-900 sm:text-[2.5rem]">{displayName}</h1>
-            <p className="mt-1 text-slate-300">{contact.title || "Contact"}</p>
-            <p className="mt-2 text-xs font-semibold text-brand-200">
+            <p className="mt-1 text-slate-600">{contact.title || "Contact"}</p>
+            <p className="mt-2 text-xs font-semibold text-brand-700">
               {contact.archived_at
                 ? "Archived"
                 : contact.is_active
@@ -127,8 +124,8 @@ export default async function ContactDetailPage({
             </p>
           </div>
         </div>
-        <div className="mt-5 flex flex-wrap gap-5 text-sm text-slate-300">
-          {contact.email ? <MailtoLink email={contact.email} className="underline decoration-brand-400/70 hover:text-white">{contact.email}</MailtoLink> : null}
+        <div className="mt-5 flex flex-wrap gap-5 text-sm text-slate-600">
+          {contact.email ? <MailtoLink email={contact.email} className="underline decoration-brand-300 hover:text-brand-700">{contact.email}</MailtoLink> : null}
           {contact.phone ? <a href={`tel:${contact.phone}`}>{contact.phone}</a> : null}
         </div>
         {contact.organization_names.length ? (
@@ -136,7 +133,7 @@ export default async function ContactDetailPage({
             {contact.organization_names.map((name) => (
               <span
                 key={name}
-                className="rounded-full bg-white/10 px-3 py-1 text-xs text-slate-100"
+                className="rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-700"
               >
                 {name}
               </span>
