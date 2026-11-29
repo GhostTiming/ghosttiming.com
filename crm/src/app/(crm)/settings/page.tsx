@@ -8,6 +8,7 @@ import { EmailSignatureManager } from "@/components/email-signature-manager";
 import { EmailTemplateManager } from "@/components/email-template-manager";
 import { GoogleConnectionControl } from "@/components/google/google-connection-control";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
+import { PageHeader } from "@/components/page-header";
 import { disconnectRaceRosterAccountAction } from "@/app/race-roster-connect-actions";
 import { disconnectRunSignupAccountAction } from "@/app/runsignup-actions";
 import { ConnectRaceRosterForm } from "@/components/connect-race-roster-form";
@@ -64,18 +65,42 @@ export default async function SettingsPage({
       access.canAccessAdminConsole ? listRaceRosterAccounts() : Promise.resolve([]),
     ]);
 
-  return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <header>
-        <h1 className="text-[2rem] font-semibold leading-tight text-slate-900 sm:text-[2.5rem]">
-Settings
-        </h1>
-        <p className="mt-0.5 text-[15px] text-slate-600">Your profile, linked Google accounts, signatures and email templates.</p>
-      </header>
+  const sections = [
+    { id: "profile", label: "Profile" },
+    ...(access.canAccessGoogle ? [{ id: "google", label: "Google" }] : []),
+    ...(access.canAccessAdminConsole
+      ? [
+          { id: "runsignup", label: "RunSignUp" },
+          { id: "race-roster", label: "Race Roster" },
+        ]
+      : []),
+    { id: "templates", label: "Crew email templates" },
+    { id: "signatures", label: "Email signatures" },
+  ];
 
+  return (
+    <div className="mx-auto max-w-5xl space-y-6">
+      <PageHeader title="Settings" description="Your profile, connected accounts and email setup." />
+      <div className="grid gap-8 lg:grid-cols-[11rem_minmax(0,1fr)]">
+        <nav aria-label="Settings sections" className="hidden lg:block">
+          <ul className="sticky top-20 space-y-0.5 text-sm">
+            {sections.map((section) => (
+              <li key={section.id}>
+                <a
+                  href={`#${section.id}`}
+                  className="block rounded-md px-3 py-1.5 font-medium text-slate-600 hover:bg-white hover:text-slate-900"
+                >
+                  {section.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="min-w-0 space-y-6">
       <form
         action={updateUserProfileAction}
-        className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 sm:grid-cols-2"
+        id="profile"
+        className="grid scroll-mt-20 gap-4 rounded-xl border border-slate-200 bg-white p-6 sm:grid-cols-2"
       >
         <h2 className="text-lg font-bold text-slate-950 sm:col-span-2">Profile</h2>
         <label className="text-sm">
@@ -116,15 +141,11 @@ Settings
         </div>
       </form>
 
-      <EmailTemplateManager templates={emailTemplates} />
-      <EmailSignatureManager signatures={emailSignatures} />
-
       {access.canAccessGoogle ? (
-        <section id="google" className="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
-          <h2 className="text-lg font-bold text-slate-950">Linked Google accounts</h2>
+        <section id="google" className="scroll-mt-20 space-y-4 rounded-xl border border-slate-200 bg-white p-6">
+          <h2 className="text-lg font-bold text-slate-950">Google</h2>
           <p className="text-sm text-slate-600">
-            Connect every mailbox you use. Then pick which one sends CRM email and
-            which one owns Calendar invites, so those stop switching on you.
+            Pick which mailbox sends CRM email and which one owns Calendar invites.
           </p>
           {googleRows.length ? (
             <form action={updateGoogleAccountDefaultsAction} className="space-y-4">
@@ -191,7 +212,7 @@ Settings
       )}
 
       {access.canAccessAdminConsole ? (
-        <section id="runsignup" className="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
+        <section id="runsignup" className="scroll-mt-20 space-y-4 rounded-xl border border-slate-200 bg-white p-6">
           <h2 className="text-lg font-bold text-slate-950">RunSignUp accounts</h2>
           <p className="text-sm text-slate-600">
             Sign in to a RunSignUp account that can see unpublished races. Catalog
@@ -249,7 +270,7 @@ Settings
       ) : null}
 
       {access.canAccessAdminConsole ? (
-        <section id="race-roster" className="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
+        <section id="race-roster" className="scroll-mt-20 space-y-4 rounded-xl border border-slate-200 bg-white p-6">
           <h2 className="text-lg font-bold text-slate-950">Race Roster account</h2>
           <p className="text-sm text-slate-600">
             Connect the Race Roster timer login so Admin can sync Race Roster events into
@@ -290,6 +311,14 @@ Settings
           )}
         </section>
       ) : null}
+      <div id="templates" className="scroll-mt-20">
+        <EmailTemplateManager templates={emailTemplates} />
+      </div>
+      <div id="signatures" className="scroll-mt-20">
+        <EmailSignatureManager signatures={emailSignatures} />
+      </div>
+        </div>
+      </div>
     </div>
   );
 }

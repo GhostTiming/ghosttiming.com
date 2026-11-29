@@ -51,6 +51,48 @@
   --foreground: var(--color-slate-900);
 }
 
+/*
+ * Base form and border defaults. Utilities still win (they live in a later
+ * layer), so any page that sets its own color or padding keeps it.
+ * Tailwind v4 makes a bare `border` currentColor; soften it to a hairline.
+ */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-slate-200);
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+  select,
+  textarea {
+    border-color: var(--color-slate-300);
+    background-color: #fff;
+    color: var(--color-slate-900);
+    transition: border-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-slate-400);
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):focus,
+  select:focus,
+  textarea:focus {
+    outline: none;
+    border-color: var(--color-brand-500);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-brand-500) 18%, transparent);
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-brand-700);
+  }
+}
+
 html {
   overflow-x: clip;
   max-width: 100%;
