@@ -13,11 +13,7 @@ export function SyncRaceRosterPanel() {
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5">
       <h2 className="text-lg font-bold text-slate-950">Race Roster catalog sync</h2>
-      <p className="mt-1 text-sm text-slate-500">
-        Pull timer-accessible Race Roster events into the shared catalog. Connect the
-        timer account under Settings → Race Roster first. Matching a booking still uses
-        the normal catalog search — Race Roster and Get Run Vibes listings appear together.
-      </p>
+      <p className="mt-1 text-sm text-slate-500">Pulls events your Race Roster timer login can see into the catalog, so bookings can match them.</p>
       <form
         className="mt-4 grid gap-3 md:grid-cols-[1fr_auto_auto]"
         onSubmit={(event) => {

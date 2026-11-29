@@ -122,11 +122,7 @@ Admin
 
       <section className="rounded-xl border border-slate-200 bg-white p-5">
         <h2 className="text-lg font-bold text-slate-950">Grant access by email</h2>
-        <p className="mt-1 text-sm text-slate-500">
-          If the person has already signed in, this assigns the membership. If
-          not, a pending user is created and they can sign in with Google using
-          this email.
-        </p>
+        <p className="mt-1 text-sm text-slate-500">They sign in with Google using this email.</p>
         <form action={grantOrgAccessAction} className="mt-4 grid gap-3 md:grid-cols-2 lg:grid-cols-5">
           <label className="text-sm">Email
             <input required type="email" name="email" className={field} />

@@ -38,10 +38,7 @@ export default async function NewBookingPage() {
         </Link>
         <h1 className="text-[2rem] font-semibold leading-tight text-slate-900 sm:text-[2.5rem]">Add booking</h1>
         {/* Online listing search sits above the manual form. */}
-        <p className="text-slate-600">
-          Pull a race from the online catalog or RunSignUp, or create private
-          CRM event and booking records by hand.
-        </p>
+        <p className="mt-0.5 text-[15px] text-slate-600">Find the race online first so its details fill in for you.</p>
       </header>
       <CreateFromOnlineEvent
         organizations={organizations.rows}
@@ -50,8 +47,8 @@ export default async function NewBookingPage() {
         stages={stages.rows}
         canViewFinancials={access.canViewAnyFinancials}
       />
-      <section className="space-y-3">
-        <h2 className="text-lg font-bold text-slate-950">Create manually</h2>
+      <details className="group space-y-3">
+        <summary className="cursor-pointer list-none text-[15px] font-semibold text-brand-700 hover:text-brand-800">Not listed online? Create the booking by hand</summary>
       <form action={createManualBookingAction}
         className="grid gap-5 rounded-xl border border-slate-200 bg-white p-6 md:grid-cols-2">
         <label className="text-sm">Event name
@@ -122,7 +119,7 @@ export default async function NewBookingPage() {
           </button>
         </div>
       </form>
-      </section>
+      </details>
     </div>
   );
 }
