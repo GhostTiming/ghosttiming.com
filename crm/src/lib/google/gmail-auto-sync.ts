@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import type { PoolClient } from "pg";
 import { getPool } from "@/db";
 import { isSuperAdminRole, type CrmRole } from "@/lib/auth/roles";
-import { processCadenceReplies } from "@/lib/crm/cadence";
 import { ingestGmailMessages } from "@/lib/crm/google-sync";
 import { loadEmailMatchIndex } from "@/lib/crm/google-queries";
 import {
@@ -219,14 +218,6 @@ async function ingestFreshMessages(input: {
       }),
     );
     createdActivities += stored.createdActivities;
-  }
-  if (parsed.length) {
-    try {
-      await withCrmTransaction((client) => processCadenceReplies(client));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "";
-      if (!/does not exist/i.test(message)) throw error;
-    }
   }
   return createdActivities;
 }
@@ -451,7 +442,6 @@ export async function syncStoredGmailAccounts(options?: {
 
   if (summary.createdActivities > 0) {
     revalidatePath("/prospecting");
-    revalidatePath("/prospecting/pending-emails");
     revalidatePath("/bookings");
     revalidatePath("/organizations");
   }

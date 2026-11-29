@@ -8,7 +8,6 @@ import {
   ClipboardList,
   Contact,
   LayoutDashboard,
-  Mail,
   Menu,
   Search,
   Settings,
@@ -91,7 +90,6 @@ export function MobileShell({
       : []),
     ...(canAccessProspecting
       ? [
-          { href: "/prospecting/pending-emails", label: "Pending emails", icon: Mail },
           { href: "/prospecting/blacklist", label: "Email blacklist", icon: Ban },
         ]
       : []),

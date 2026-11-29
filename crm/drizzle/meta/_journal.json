@@ -288,6 +288,13 @@
       "when": 1789800000000,
       "tag": "0040_booking_expenses_saved_views",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1789804000000,
+      "tag": "0041_retire_cadence",
+      "breakpoints": true
     }
   ]
 }
