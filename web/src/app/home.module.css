@@ -360,8 +360,7 @@
 /* Charts */
 .chartGrid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: clamp(2rem, 5vw, 4rem);
+  grid-template-columns: minmax(0, 1fr);
   margin-top: 3.5rem;
 }
 
@@ -383,7 +382,7 @@
 
 .bars li {
   display: grid;
-  grid-template-columns: 9.5rem 1fr 3rem;
+  grid-template-columns: 11rem 1fr 3rem;
   align-items: center;
   gap: 0.75rem;
   font-size: 0.9375rem;

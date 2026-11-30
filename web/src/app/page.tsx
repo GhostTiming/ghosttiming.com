@@ -91,7 +91,6 @@ const STEPS = [
 export default async function HomePage() {
   const stats = await getSiteStats();
   const maxType = stats ? Math.max(...stats.types.map((t) => t.count)) : 1;
-  const maxYear = stats ? Math.max(...stats.years.map((y) => y.count)) : 1;
   const currentYear = new Date().getFullYear();
 
   return (
@@ -192,20 +191,6 @@ export default async function HomePage() {
                       </li>
                     ))}
                   </ul>
-                </div>
-                <div>
-                  <h3 className={styles.chartTitle}>Races per year</h3>
-                  <ol className={styles.columns} aria-label="Races per year">
-                    {stats.years.map((y) => (
-                      <li key={y.year} title={`${y.year}: ${y.count} races`}>
-                        <span className={styles.columnValue}>{y.count}</span>
-                        <span className={styles.columnTrack}>
-                          <span className={styles.column} style={{ height: `${(y.count / maxYear) * 100}%` }} />
-                        </span>
-                        <span className={styles.columnYear}>{`'${String(y.year).slice(2)}`}</span>
-                      </li>
-                    ))}
-                  </ol>
                 </div>
               </div>
 
