@@ -162,7 +162,6 @@ export default async function HomePage() {
                   </div>
                 </dl>
               ) : null}
-              <p className={styles.clockNote}>Counted live from my booking records.</p>
             </div>
           </div>
         </section>
@@ -213,7 +212,6 @@ export default async function HomePage() {
 
               <div className={styles.logHead}>
                 <h3 className={styles.chartTitle}>The running log</h3>
-                <p>Month by month, newest first.</p>
               </div>
               <FinishLog months={stats.months} />
             </div>

@@ -78,14 +78,12 @@ export function RaceMap({ points }: { points: CityPoint[] }) {
           <path d={usPath(borders) ?? ""} className={styles.mapBorders} />
           <Dots points={ordered} project={(p) => usProjection(p)} scale={0.6} />
         </svg>
-        <figcaption>One dot per city. Bigger dots mean more races there.</figcaption>
       </figure>
       <figure className={styles.mapFigure}>
         <svg viewBox={`0 0 ${FL_W} ${FL_H}`} role="img" aria-label="Close-up map of Florida race cities">
           <path d={flPath(florida) ?? ""} className={styles.mapLand} />
           <Dots points={inFlorida} project={(p) => flProjection(p)} scale={0.75} />
         </svg>
-        <figcaption>Florida up close, home turf.</figcaption>
       </figure>
     </div>
   );
