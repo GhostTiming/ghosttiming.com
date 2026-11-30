@@ -1,0 +1,94 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import styles from "@/app/home.module.css";
+
+type Status = { tone: "idle" | "busy" | "error" | "done"; text: string };
+
+export function ContactForm() {
+  const startedAt = useRef("");
+  const [status, setStatus] = useState<Status>({ tone: "idle", text: "" });
+
+  useEffect(() => {
+    startedAt.current = String(Date.now());
+  }, []);
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const value = (key: string) => String(data.get(key) ?? "").trim();
+    if (!value("name") || !value("email") || !value("message")) {
+      setStatus({ tone: "error", text: "Add your name, email and a short note so I can reply." });
+      return;
+    }
+    setStatus({ tone: "busy", text: "Sending…" });
+    try {
+      const response = await fetch("/api/contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: value("name"),
+          email: value("email"),
+          phone: value("phone"),
+          eventDate: value("eventDate"),
+          eventLocation: value("eventLocation"),
+          message: value("message"),
+          website: value("website"),
+          formStartedAt: startedAt.current,
+        }),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        setStatus({
+          tone: "error",
+          text: typeof result?.error === "string" ? result.error : "That didn't go through. Check the fields and send again.",
+        });
+        return;
+      }
+      form.reset();
+      startedAt.current = String(Date.now());
+      setStatus({ tone: "done", text: "Sent. I'll reply to the email you gave, usually within a day." });
+    } catch {
+      setStatus({ tone: "error", text: "That didn't go through. Email info@ghosttiming.com instead." });
+    }
+  }
+
+  return (
+    <form className={styles.form} onSubmit={onSubmit} noValidate>
+      <label className={styles.field}>
+        <span>Name</span>
+        <input name="name" autoComplete="name" required />
+      </label>
+      <label className={styles.field}>
+        <span>Email</span>
+        <input name="email" type="email" autoComplete="email" required />
+      </label>
+      <label className={styles.field}>
+        <span>Phone, if you&apos;d rather talk</span>
+        <input name="phone" type="tel" autoComplete="tel" />
+      </label>
+      <div className={styles.fieldPair}>
+        <label className={styles.field}>
+          <span>Race date</span>
+          <input name="eventDate" type="date" />
+        </label>
+        <label className={styles.field}>
+          <span>Where</span>
+          <input name="eventLocation" placeholder="City, state" />
+        </label>
+      </div>
+      <label className={styles.field}>
+        <span>What do you need?</span>
+        <textarea name="message" rows={5} required />
+      </label>
+      <input type="text" name="website" tabIndex={-1} autoComplete="off" className={styles.trap} aria-hidden />
+      <button type="submit" className={styles.buttonPrimary} disabled={status.tone === "busy"}>
+        {status.tone === "busy" ? "Sending…" : "Send request"}
+      </button>
+      <p className={styles.formStatus} data-tone={status.tone} aria-live="polite">
+        {status.text}
+      </p>
+    </form>
+  );
+}
