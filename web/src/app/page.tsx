@@ -56,6 +56,33 @@ const SERVICES = [
   },
 ];
 
+const STUDY = [
+  {
+    title: "Race health check",
+    body: "Registrations next to the same day last year, event by event, plus your age and gender mix and how it has shifted over the years.",
+  },
+  {
+    title: "Where your runners come from",
+    body: "A hometown map, how far people travel, and the nearby towns you're reaching less than you could, so marketing money goes where it works.",
+  },
+  {
+    title: "How you stack up",
+    body: "Similar races within 60 miles compared on field size, age mix and entry price, plus the races competing for your weekend.",
+  },
+  {
+    title: "Race deserts",
+    body: "Areas with plenty of runners and too few races, for anyone planning a new event or choosing where and when to hold it.",
+  },
+  {
+    title: "Sponsor pitches",
+    body: "How your race is growing compared with other races in the area, in a report you can hand straight to a sponsor.",
+  },
+  {
+    title: "Ongoing reports",
+    body: "Weekly or monthly updates through registration season, so you can see what's working while there's still time to act on it.",
+  },
+];
+
 const STEPS = [
   { title: "Tell me about the race", body: "Date, location, distances, and where your team is stretched." },
   { title: "We agree the plan", body: "On site or remote, what I own, what your crew owns, and the hand-offs." },
@@ -82,6 +109,7 @@ export default async function HomePage() {
           <nav className={styles.nav} aria-label="Main">
             <a href="#record">Track record</a>
             <a href="#services">Services</a>
+            <a href="#studies">Race studies</a>
             <a href="#how">How it works</a>
           </nav>
           <a href="#contact" className={styles.buttonSmall}>
@@ -213,7 +241,35 @@ export default async function HomePage() {
           </div>
         </section>
 
-        <section id="how" className={styles.section}>
+        <section id="studies" className={styles.section}>
+          <div className={`${styles.wrap} ${styles.studyGrid}`}>
+            <div className={styles.sectionHead}>
+              <h2>Race and market studies</h2>
+              <p>
+                Want to know how your race is really doing, or where a new one would fill up? I turn live registration
+                numbers and years of public race results into plain-English reports for race directors, new-event
+                planners and sponsors.
+              </p>
+              <p>
+                Every finding comes with what it means, why it matters and one clear next step. Each report names its
+                sources and explains its method, and none of them include runner names or personal details.
+              </p>
+              <a href="#contact" className={styles.buttonSmall}>
+                Ask about a race study
+              </a>
+            </div>
+            <dl className={styles.studyList}>
+              {STUDY.map((s) => (
+                <div key={s.title}>
+                  <dt>{s.title}</dt>
+                  <dd>{s.body}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </section>
+
+        <section id="how" className={`${styles.section} ${styles.sectionAlt}`}>
           <div className={styles.wrap}>
             <div className={styles.sectionHead}>
               <h2>How working together goes</h2>
@@ -233,10 +289,10 @@ export default async function HomePage() {
           </div>
         </section>
 
-        <section id="contact" className={`${styles.section} ${styles.sectionAlt}`}>
+        <section id="contact" className={styles.section}>
           <div className={`${styles.wrap} ${styles.contactGrid}`}>
             <div className={styles.sectionHead}>
-              <h2>Need a timer?</h2>
+              <h2>Need a timer or a race study?</h2>
               <p>
                 Send the date and what you need. I&apos;ll reply with availability, usually within a day. You can also
                 email <a href="mailto:info@ghosttiming.com">info@ghosttiming.com</a>.

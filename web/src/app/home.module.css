@@ -566,6 +566,53 @@
   max-width: 32rem;
 }
 
+/* Race and market studies */
+.studyGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: clamp(2rem, 6vw, 5rem);
+  align-items: start;
+}
+
+.studyGrid .sectionHead {
+  margin-bottom: 0;
+}
+
+.studyGrid .sectionHead .buttonSmall {
+  display: inline-block;
+  margin-top: 1.75rem;
+  color: inherit;
+}
+
+.studyList {
+  margin: 0;
+}
+
+.studyList div {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr);
+  gap: 1.5rem;
+  padding: 1.1rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.studyList div:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.studyList dt {
+  font-family: var(--font-display), sans-serif;
+  font-weight: 800;
+  font-size: 1.35rem;
+  line-height: 1.1;
+  color: var(--amber);
+}
+
+.studyList dd {
+  margin: 0;
+  color: var(--mist);
+}
+
 /* Steps: a real sequence, so they are numbered */
 .steps {
   list-style: none;
@@ -720,9 +767,15 @@
   .mapGrid,
   .chartGrid,
   .contactGrid,
+  .studyGrid,
   .services,
   .steps {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .studyList div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.4rem;
   }
 
   .logRow {
