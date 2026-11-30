@@ -61,6 +61,19 @@ type BookingRow = {
   calendar_sync_status: string | null;
 };
 
+// A race day before today (Eastern) is past: its calendar invite no longer
+// matters, so the list hides the red "Sync now" flag for it.
+function isPastRace(raceDay: string | null) {
+  if (!raceDay) return false;
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  return raceDay.slice(0, 10) < today;
+}
+
 const STAGE_STYLES: Record<string, string> = {
   awaiting_decision: "bg-amber-100 text-amber-900",
   confirmed: "bg-sky-100 text-sky-900",
@@ -559,7 +572,9 @@ export default async function BookingsPage({
                             ) : null}
                           </div>
                           <ListRowActions className="hidden shrink-0 sm:block">
-                            <BookingCalendarSyncControl bookingId={booking.id} syncStatus={booking.calendar_sync_status} />
+                            {booking.calendar_sync_status === "synced" || !isPastRace(booking.race_day) ? (
+                              <BookingCalendarSyncControl bookingId={booking.id} syncStatus={booking.calendar_sync_status} />
+                            ) : null}
                           </ListRowActions>
                           <span className="hidden shrink-0 sm:block">
                             <StagePill stageKey={booking.stage_key} name={booking.stage_name} />
