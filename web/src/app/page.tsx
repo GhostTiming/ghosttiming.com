@@ -83,7 +83,6 @@ export default async function HomePage() {
             <a href="#record">Track record</a>
             <a href="#services">Services</a>
             <a href="#how">How it works</a>
-            <a href="/timing">Chip Streamer</a>
           </nav>
           <a href="#contact" className={styles.buttonSmall}>
             Request support
@@ -252,9 +251,8 @@ export default async function HomePage() {
         <div className={styles.wrap}>
           <p>© {currentYear} Ghost Timing &amp; Race Support</p>
           <nav aria-label="Footer">
-            <a href="/timing">Chip Streamer</a>
-            <a href="/help_center.html">Help center</a>
-            <a href="/aerotrack-race-day-guide.html">AeroTrack race-day guide</a>
+            <a href="#record">Track record</a>
+            <a href="#contact">Request support</a>
           </nav>
         </div>
       </footer>
