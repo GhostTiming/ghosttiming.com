@@ -19,7 +19,6 @@ export const metadata: Metadata = {
   description:
     "Freelance race timing, scoring and race-day support for timing companies and race producers. Over 1,400 races timed and supported since 2011.",
   alternates: { canonical: "https://ghosttiming.com/" },
-  icons: { icon: "/assets/icon_file.png", apple: "/assets/icon_file.png" },
   openGraph: {
     type: "website",
     url: "https://ghosttiming.com/",
