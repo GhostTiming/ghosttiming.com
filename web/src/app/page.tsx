@@ -39,53 +39,53 @@ function monthYear(month: string) {
 const SERVICES = [
   {
     title: "Race-day timing",
-    body: "On site or remote. Mats, boxes and readers out, splits and finish running, live results up, and a calm hand when a box drops mid-race.",
+    body: "On-site or remote. I'll get everything set up, keep an eye on reads the whole race, and have live results up as people cross. And if a box decides to act up mid-race, trust me, I've been there plenty of times.",
   },
   {
     title: "Scoring and results",
-    body: "Race builds, divisions, age groups and awards checked against the race website before the gun, then results pushed to RunSignup or Race Roster.",
+    body: "I'll build out the race and check every division, age group and award against the race website before the gun goes off. Then the results go up on RunSignup or Race Roster.",
   },
   {
     title: "Overflow and backup",
-    body: "A second or third crew lead for stacked weekends, holiday rushes and the morning your usual timer calls in sick.",
+    body: "Got three races on the same Saturday? Thanksgiving morning looking a little crazy? I can be your extra crew lead so you don't have to turn anyone away.",
   },
   {
     title: "Operations consulting",
-    body: "Workflows, checklists, crew training and equipment troubleshooting, so fewer race mornings depend on one person remembering everything.",
+    body: "Checklists, crew training and equipment troubleshooting, basically all the stuff that keeps race morning from depending on one person remembering everything. I'm always happy to share what's worked for me.",
   },
 ];
 
 const STUDY = [
   {
     title: "Race health check",
-    body: "Registrations next to the same day last year, event by event, plus your age and gender mix and how it has shifted over the years.",
+    body: "How registrations are tracking compared to this same day last year, plus who's signing up by age and gender.",
   },
   {
     title: "Where your runners come from",
-    body: "A hometown map, how far people travel, and the nearby towns you're reaching less than you could, so marketing money goes where it works.",
+    body: "A hometown map and how far people are traveling to get to you. It also shows the nearby towns you could be reaching but aren't yet, which is super helpful when you're deciding where to spend marketing money.",
   },
   {
     title: "How you stack up",
-    body: "Similar races within 60 miles compared on field size, age mix and entry price, plus the races competing for your weekend.",
+    body: "How you compare to similar races within 60 miles on size, ages and price, and which other races are going up against you that weekend.",
   },
   {
     title: "Race deserts",
-    body: "Areas with plenty of runners and too few races, for anyone planning a new event or choosing where and when to hold it.",
+    body: "Spots with lots of runners and not a lot of races. If you're thinking about starting a new event, this is a great place to start.",
   },
   {
     title: "Sponsor pitches",
-    body: "How your race is growing compared with other races in the area, in a report you can hand straight to a sponsor.",
+    body: "Show sponsors how your race is growing compared to others in the area, in a report you can hand right over.",
   },
   {
     title: "Ongoing reports",
-    body: "Weekly or monthly updates through registration season, so you can see what's working while there's still time to act on it.",
+    body: "Weekly or monthly updates through registration season, so you can change things up while there's still time.",
   },
 ];
 
 const STEPS = [
-  { title: "Tell me about the race", body: "Date, location, distances, and where your team is stretched." },
-  { title: "We agree the plan", body: "On site or remote, what I own, what your crew owns, and the hand-offs." },
-  { title: "Race day", body: "I work inside your system and your brand. Results go out under your name." },
+  { title: "Tell me about your race", body: "Send me the date, where it is, the distances and where you could use an extra hand." },
+  { title: "We figure out the plan", body: "On-site or remote, and who's covering what between me and your crew." },
+  { title: "Race day", body: "I work in your system under your brand, so the results go out with your name on them." },
 ];
 
 export default async function HomePage() {
@@ -123,9 +123,10 @@ export default async function HomePage() {
             <div className={styles.heroCopy}>
               <h1 className={styles.heroTitle}>The timer behind the timers.</h1>
               <p className={styles.lede}>
-                I&apos;m Michelle. Since 2011 I&apos;ve run timing, scoring and race-day support for timing companies
-                and race producers, mostly across Florida and the Southeast, on site or remote. When your calendar is
-                fuller than your crew, I plug into your setup and keep the finish line clean.
+                Hi, I&apos;m Michelle! I&apos;ve been timing races since 2011, and these days a lot of what I do is help
+                out timing companies and race producers when there are more races on the calendar than people to time
+                them. On-site or remote, I&apos;ll jump right into your setup and make sure your results are right before
+                they ever go out.
               </p>
               <div className={styles.actions}>
                 <a href="#contact" className={styles.buttonPrimary}>
@@ -172,8 +173,9 @@ export default async function HomePage() {
               <div className={styles.sectionHead}>
                 <h2>Where I&apos;ve worked</h2>
                 <p>
-                  Every race below is one I timed or supported for a timing company or race producer. The races belong
-                  to my clients, so I only share the kind of race and the month.
+                  Every race on here is one I&apos;ve timed or supported for a timing company or race producer over the
+                  years. They&apos;re my clients&apos; races, not mine, so you&apos;ll just see what kind of race it was and
+                  the month it happened.
                 </p>
               </div>
 
@@ -223,8 +225,8 @@ export default async function HomePage() {
             <div className={styles.sectionHead}>
               <h2>What I do for timing companies</h2>
               <p>
-                I work on ChronoTrack and MYLAPS systems and publish to RunSignup and Race Roster. You keep the client
-                relationship; I make your race day easier.
+                I work on ChronoTrack and MYLAPS and post results to RunSignup and Race Roster. Your clients stay your
+                clients. I&apos;m just here to make race day a whole lot easier for you.
               </p>
             </div>
             <dl className={styles.services}>
@@ -243,13 +245,13 @@ export default async function HomePage() {
             <div className={styles.sectionHead}>
               <h2>Race and market studies</h2>
               <p>
-                Want to know how your race is really doing, or where a new one would fill up? I turn live registration
-                numbers and years of public race results into plain-English reports for race directors, new-event
-                planners and sponsors.
+                Ever wonder how your race is actually doing compared to last year? Or where a new race would really
+                fill up? I pull live registration numbers and years of race results together into a report that&apos;s
+                easy to read, even if you&apos;re not a numbers person.
               </p>
               <p>
-                Every finding comes with what it means, why it matters and one clear next step. Each report names its
-                sources and explains its method, and none of them include runner names or personal details.
+                Everything in it comes with what it means, why it matters and what I&apos;d do next. I always list
+                where the data comes from, and there are never any runner names or personal info in there.
               </p>
               <a href="#contact" className={styles.buttonSmall}>
                 Ask about a race study
@@ -280,8 +282,8 @@ export default async function HomePage() {
               ))}
             </ol>
             <p className={styles.organizers}>
-              Putting on your own race and need full event production? I work with{" "}
-              <a href="/event-organizers.html">Run 4 a Cause</a> for that.
+              Putting on your own race and need someone to handle the whole thing? That&apos;s where{" "}
+              <a href="/event-organizers.html">Run 4 a Cause</a> comes in, and I&apos;d love to help you there too.
             </p>
           </div>
         </section>
@@ -291,8 +293,8 @@ export default async function HomePage() {
             <div className={styles.sectionHead}>
               <h2>Need a timer or a race study?</h2>
               <p>
-                Send the date and what you need. I&apos;ll reply with availability, usually within a day. You can also
-                email <a href="mailto:info@ghosttiming.com">info@ghosttiming.com</a>.
+                Send me the date and what you&apos;re looking for and I&apos;ll get back to you, usually within a day.
+                You can always email me too at <a href="mailto:info@ghosttiming.com">info@ghosttiming.com</a>.
               </p>
             </div>
             <ContactForm />
