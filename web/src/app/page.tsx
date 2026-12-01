@@ -179,7 +179,7 @@ export default async function HomePage() {
 
               <div className={styles.chartGrid}>
                 <div>
-                  <h3 className={styles.chartTitle}>Kinds of races</h3>
+                  <h3 className={styles.chartTitle}>Kinds of races*</h3>
                   <ul className={styles.bars}>
                     {stats.types.map((t) => (
                       <li key={t.type}>
@@ -191,6 +191,9 @@ export default async function HomePage() {
                       </li>
                     ))}
                   </ul>
+                  <p className={styles.chartNote}>
+                    *Events with more than one distance count toward each one, so a 5K &amp; 10K adds to both.
+                  </p>
                 </div>
               </div>
 

@@ -35,7 +35,7 @@ export async function getSiteStats(): Promise<SiteStats | null> {
     const sql = neon(url);
     const [summary, types, years, monthRows, points] = await Promise.all([
       sql`SELECT events, to_char(first_day, 'YYYY-MM') AS first_month, states, cities FROM public_site.summary`,
-      sql`SELECT event_type AS type, count(*)::int AS count FROM public_site.feed GROUP BY 1 ORDER BY 2 DESC, 1`,
+      sql`SELECT event_type AS type, events AS count FROM public_site.type_counts ORDER BY 2 DESC, 1`,
       sql`SELECT extract(year FROM race_month)::int AS year, count(*)::int AS count FROM public_site.feed GROUP BY 1 ORDER BY 1`,
       sql`SELECT to_char(race_month, 'YYYY-MM') AS month, event_type AS type, count(*)::int AS count
           FROM public_site.feed GROUP BY 1, 2 ORDER BY 1 DESC, 3 DESC, 2`,

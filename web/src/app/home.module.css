@@ -392,6 +392,12 @@
   color: var(--mist);
 }
 
+.chartNote {
+  margin: 1rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--mist);
+}
+
 .barTrack {
   height: 10px;
   background: var(--night-raised);
