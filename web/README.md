@@ -7,10 +7,23 @@ viewer that mirrors workspace layout/state.
 ## Architecture
 
 - Crew live (preferred race-day feed):
-  - Desktop Chip Streamer overwrites one analytics snapshot per event once per second.
-  - `POST /api/crew/live/ingest` and `POST /api/crew/live/index` upsert those rows only.
-  - Crews open `https://ghosttiming.com/crew/live` with the shared crew password.
-  - This path must not write individual chip reads.
+  - Ghost Streamer overwrites one small analytics snapshot per event every 2 seconds
+    (`POST /api/crew/live/ingest`, bearer write token). Counts and timers only; this
+    path must not write individual chip reads.
+  - The snapshot is kept in Vercel Runtime Cache (`src/lib/crew-store.ts`), not Blob:
+    it is a latest-value workload, and an overwritten Blob can serve its old copy
+    for up to 60 seconds.
+  - Crews open a no-login link, `https://ghosttiming.com/live/<code>`. The 12-character
+    code is derived from the event's private id (`src/lib/crew-code.ts`); Ghost Streamer
+    shows the link to copy.
+  - The page polls `GET /api/crew/live/feed/<code>` every 3 seconds. That response is
+    cached at the CDN for 1 second, so the function runs about once a second per event
+    however many phones are watching. Timers count on the phone between updates.
+  - `https://ghosttiming.com/crew/live` (shared crew password) lists every event that
+    is online, with its crew link.
+  - Cost notes: every request also produces Observability events while Observability
+    Plus is on, so keep request counts low. Do not shorten the poll or publish
+    intervals without re-estimating cost.
 - Legacy API ingest (expensive; do not use for crew live):
   - `POST /api/ingest/<shortId>/reads` writes reads + aggregate counters.
   - `POST /api/ingest/<shortId>/state` updates event/workspace/mapping state.

@@ -8,6 +8,7 @@ const crewOnly = [
   "/timing",
   "/timing/:path*",
   "/crew/:path*",
+  "/live/:path*",
   "/e/:path*",
 ];
 

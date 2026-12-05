@@ -1,44 +1,57 @@
-import { list, put } from "@vercel/blob";
+import { getCache } from "@vercel/functions";
+import { crewShareCode } from "@/lib/crew-code";
 
-const INDEX_PATH = "cs-live/gtw8f41/index.json";
+/**
+ * Latest-value store for the crew live feed.
+ *
+ * Each event has exactly one small snapshot that the timing laptop overwrites
+ * every couple of seconds. That is a cache workload, not a file workload, so it
+ * lives in Vercel Runtime Cache: a read right after a write returns the new
+ * value, and there is no per-file CDN cache to wait out (overwriting a Vercel
+ * Blob can keep serving the old copy for up to 60 seconds).
+ *
+ * The cache is not durable. If an entry is ever evicted, the next publish from
+ * the laptop (at most a few seconds later) puts it back.
+ */
+const SNAPSHOT_TTL_SEC = 60 * 60 * 12;
+const INDEX_KEY = "crew-live:v2:index";
 
-function snapshotPath(eventId: string): string {
-  return `cs-live/gtw8f41/${eventId}.json`;
+function snapshotKey(code: string): string {
+  return `crew-live:v2:snap:${code}`;
 }
 
-async function readJson(pathname: string): Promise<unknown | null> {
-  const result = await list({ prefix: pathname, limit: 10 });
-  const blob = result.blobs.find((item) => item.pathname === pathname);
-  if (!blob) return null;
-  const res = await fetch(blob.downloadUrl, { cache: "no-store" });
-  if (!res.ok) return null;
-  return res.json().catch(() => null);
+async function readKey(key: string): Promise<unknown | null> {
+  try {
+    const value = await getCache().get(key);
+    return value ?? null;
+  } catch {
+    return null;
+  }
 }
 
-async function writeJson(pathname: string, payload: unknown): Promise<void> {
-  await put(pathname, JSON.stringify(payload), {
-    access: "public",
-    addRandomSuffix: false,
-    allowOverwrite: true,
-    contentType: "application/json",
-  });
+async function writeKey(key: string, payload: unknown): Promise<void> {
+  await getCache().set(key, payload, { ttl: SNAPSHOT_TTL_SEC });
 }
 
 export async function readCrewIndex(): Promise<unknown | null> {
-  return readJson(INDEX_PATH);
+  return readKey(INDEX_KEY);
 }
 
 export async function writeCrewIndex(payload: unknown): Promise<void> {
-  await writeJson(INDEX_PATH, payload);
+  await writeKey(INDEX_KEY, payload);
+}
+
+export async function readCrewSnapshotByCode(code: string): Promise<unknown | null> {
+  return readKey(snapshotKey(code));
 }
 
 export async function readCrewSnapshot(eventId: string): Promise<unknown | null> {
-  return readJson(snapshotPath(eventId));
+  return readCrewSnapshotByCode(crewShareCode(eventId));
 }
 
 export async function writeCrewSnapshot(
   eventId: string,
   payload: unknown,
 ): Promise<void> {
-  await writeJson(snapshotPath(eventId), payload);
+  await writeKey(snapshotKey(crewShareCode(eventId)), payload);
 }

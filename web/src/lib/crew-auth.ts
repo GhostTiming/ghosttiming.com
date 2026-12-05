@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
+import { crewShareCode } from "@/lib/crew-code";
 import { CREW_COOKIE, verifyCrewSession } from "@/lib/crew-session";
 
 const MAX_SNAPSHOT_BYTES = 256_000;
@@ -53,6 +54,8 @@ export async function requireCrewRequest(req: NextRequest) {
 
 export type CrewIndexEvent = {
   event_id: string;
+  /** Code for the no-login crew link: /live/<code>. */
+  code: string;
   event_name: string;
   status: "live" | "ended";
   updated_at: number;
@@ -69,9 +72,12 @@ export type CrewSnapshot = {
   gate_time?: string;
   start_at?: number | null;
   cutoff_at?: number | null;
+  /** Server clock (seconds) when this snapshot arrived. Set by the ingest route. */
+  received_at?: number;
   devices: Array<{
     mac: string;
     label: string;
+    point_name?: string;
     location: string;
     color: string;
     read_count: number;
@@ -79,6 +85,7 @@ export type CrewSnapshot = {
     ports: Array<{
       port: string;
       count: number;
+      /** Seconds since the last read on this port, measured on the laptop at publish time. */
       elapsed_sec: number | null;
       elapsed: string;
       color: string;
@@ -139,6 +146,7 @@ export function sanitizeCrewSnapshot(raw: unknown): CrewSnapshot | null {
     devices.push({
       mac,
       label: String(row.label ?? mac).slice(0, 80),
+      point_name: String(row.point_name ?? "").trim().slice(0, 80) || undefined,
       location: String(row.location ?? "").slice(0, 80),
       color: String(row.color ?? "#3366cc").slice(0, 16),
       read_count: Math.max(0, Math.floor(asFiniteNumber(row.read_count) ?? 0)),
@@ -157,6 +165,7 @@ export function sanitizeCrewSnapshot(raw: unknown): CrewSnapshot | null {
     gate_time: String(body.gate_time ?? "").slice(0, 16) || undefined,
     start_at: asFiniteNumber(body.start_at),
     cutoff_at: asFiniteNumber(body.cutoff_at),
+    received_at: asFiniteNumber(body.received_at) ?? undefined,
     devices,
   };
 }
@@ -174,6 +183,7 @@ export function sanitizeCrewIndex(raw: unknown): { schema: 1; updated_at: number
     if (!/^[0-9a-fA-F-]{8,64}$/.test(eventId) || !eventName) continue;
     events.push({
       event_id: eventId,
+      code: crewShareCode(eventId),
       event_name: eventName,
       status: row.status === "ended" ? "ended" : "live",
       updated_at: asFiniteNumber(row.updated_at) ?? Date.now() / 1000,
@@ -192,4 +202,13 @@ export function snapshotByteLimitExceeded(raw: unknown): boolean {
   } catch {
     return true;
   }
+}
+
+/** What the no-login crew link receives: the snapshot without the private event id. */
+export type CrewPublicSnapshot = Omit<CrewSnapshot, "event_id">;
+
+export function toPublicSnapshot(snapshot: CrewSnapshot): CrewPublicSnapshot {
+  const { event_id: _eventId, ...rest } = snapshot;
+  void _eventId;
+  return rest;
 }

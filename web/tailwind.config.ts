@@ -14,6 +14,7 @@ const config: Config = {
         muted: "var(--muted)",
         card: "var(--card)",
         border: "var(--border)",
+        accent: "var(--accent)",
       },
     },
   },
