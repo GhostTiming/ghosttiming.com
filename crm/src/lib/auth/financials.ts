@@ -11,6 +11,13 @@ export const BOOKING_FINANCIAL_FIELDS = [
   "payment_at",
   "payment_due_local",
   "payment_local",
+  "invoiceNumber",
+  "zohoInvoiceId",
+  "invoicedAt",
+  "invoice_number",
+  "zoho_invoice_id",
+  "invoiced_at",
+  "invoice_needs_review",
 ] as const;
 
 export type BookingFinancialField = (typeof BOOKING_FINANCIAL_FIELDS)[number];

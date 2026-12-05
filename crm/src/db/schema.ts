@@ -518,6 +518,12 @@ export const bookings = crm.table(
     completedAt: timestamp("completed_at", { withTimezone: true }),
     paymentDueAt: timestamp("payment_due_at", { withTimezone: true }),
     paymentAt: timestamp("payment_at", { withTimezone: true }),
+    // Locked invoice number (YY + 3-digit race number, e.g. 26108), set when
+    // the Zoho Books invoice is created. Live race numbers come from the
+    // crm.booking_race_numbers view (migration 0043).
+    invoiceNumber: text("invoice_number"),
+    zohoInvoiceId: text("zoho_invoice_id"),
+    invoicedAt: timestamp("invoiced_at", { withTimezone: true }),
     notes: text("notes"),
     closedLostReason: text("closed_lost_reason"),
     closedLostNote: text("closed_lost_note"),

@@ -145,6 +145,10 @@ type BookingDetail = {
   payment_due_local: string | null;
   payment_at: string | null;
   payment_local: string | null;
+  race_number: string | null;
+  live_invoice_number: string | null;
+  invoice_number: string | null;
+  invoice_needs_review: boolean | null;
   notes: string | null;
   source_prospect_id: string | null;
   hardware_event_name: string | null;
@@ -246,6 +250,10 @@ export default async function BookingDetailPage({
         b.payment_at::text,
         to_char(b.payment_at AT TIME ZONE 'America/New_York',
           'YYYY-MM-DD"T"HH24:MI') AS payment_local,
+        race_numbers.race_number::text,
+        race_numbers.live_invoice_number,
+        b.invoice_number,
+        race_numbers.needs_review AS invoice_needs_review,
         b.notes,
         prospect.id::text AS source_prospect_id,
         occurrence.hardware_event_name,
@@ -279,6 +287,8 @@ export default async function BookingDetailPage({
         ON primary_contact.id = b.primary_contact_person_id
       LEFT JOIN crm.users assignee ON assignee.id = b.assigned_user_id
       JOIN crm.pipeline_stages stage ON stage.id = b.stage_id
+      LEFT JOIN crm.booking_race_numbers race_numbers
+        ON race_numbers.booking_id = b.id
       LEFT JOIN crm.prospects prospect ON prospect.converted_booking_id = b.id
       LEFT JOIN catalog.race_listings source_listing
         ON source_listing.id = prospect.race_listing_id
@@ -1343,6 +1353,7 @@ export default async function BookingDetailPage({
                 version={JSON.stringify([
                   booking.expected_revenue, booking.amount_paid, booking.payment_due_local,
                   booking.payment_local, booking.completed_local, booking.notes,
+                  booking.race_number, booking.invoice_number, booking.invoice_needs_review,
                 ])}
                 heading={<h2 className="flex items-center gap-2 text-base font-bold text-slate-950"><Banknote className="size-4 text-brand-700" /> Money</h2>}
                 view={(
@@ -1366,6 +1377,18 @@ export default async function BookingDetailPage({
                         {booking.payment_at ? `Paid ${formatShortDate(booking.payment_at)}` : booking.payment_due_at ? `Due ${formatShortDate(booking.payment_due_at)}` : "Unpaid"}
                       </span>
                     </div>
+                    {booking.race_number || booking.invoice_number ? (
+                      <p className="text-slate-600">
+                        {booking.race_number ? `Race #${booking.race_number}` : null}
+                        {booking.race_number && booking.invoice_number ? " · " : null}
+                        {booking.invoice_number ? `Invoice ${booking.invoice_number}` : null}
+                      </p>
+                    ) : null}
+                    {booking.invoice_needs_review ? (
+                      <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800">
+                        Race number changed: invoice {booking.invoice_number} no longer matches {booking.live_invoice_number}. Check before updating the invoice.
+                      </p>
+                    ) : null}
                     {booking.completed_at ? (
                       <p className="text-slate-500">Completed {formatShortDate(booking.completed_at)}</p>
                     ) : null}
