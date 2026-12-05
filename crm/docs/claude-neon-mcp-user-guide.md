@@ -174,7 +174,8 @@ Drizzle migrations through **`0029_email_signatures`**. Applied on the CRM branc
 | `crm.occurrence_races` | Distances; `scoring` jsonb; legacy `age_groups` / `awards` text |
 | `crm.course_points` | Hardware / course points |
 | `crm.crew_assignments` | Crew (`person_id` **or** `freeform_name`) |
-| `crm.bookings` | Pipeline + money; unique `occurrence_id` |
+| `crm.bookings` | Pipeline + money; unique `occurrence_id`; locked `invoice_number` / `zoho_invoice_id` / `invoiced_at` (0043) |
+| `crm.booking_race_numbers` | **VIEW** (0043) — live race number per booking per year and `live_invoice_number` (e.g. `26108`); `needs_review` when a locked invoice number no longer matches |
 | `crm.booking_prep_items` | Keys `crew_email_sent`, `race_built` |
 | `crm.prospects` | Leads; listing/edition and/or event/occurrence |
 | `crm.prospect_work_queue` | **VIEW** — stage, touches, last step, next open task |
