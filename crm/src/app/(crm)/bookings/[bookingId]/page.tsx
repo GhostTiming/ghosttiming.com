@@ -532,9 +532,12 @@ export default async function BookingDetailPage({
         spent_on: string | null;
         has_receipt: boolean;
         receipt_mime: string | null;
+        reimbursable: boolean;
+        reimbursed_on: string | null;
       }>(
         `SELECT id::text, category, description, amount::text, spent_on::text,
-                receipt IS NOT NULL AS has_receipt, receipt_mime
+                receipt IS NOT NULL AS has_receipt, receipt_mime,
+                reimbursable, reimbursed_on::text
          FROM crm.booking_expenses WHERE booking_id = $1::uuid
          ORDER BY spent_on DESC NULLS LAST, created_at DESC`,
         [bookingId],
@@ -1399,6 +1402,8 @@ export default async function BookingDetailPage({
                     spentOn: expense.spent_on,
                     hasReceipt: expense.has_receipt,
                     receiptMime: expense.receipt_mime,
+                    reimbursable: expense.reimbursable,
+                    reimbursedOn: expense.reimbursed_on,
                   }))}
                 />
               </div>

@@ -9,6 +9,7 @@ import {
   expenseCategoryLabel,
   isAllowedReceipt,
   isExpenseCategory,
+  isReimbursementState,
   parseExpenseAmount,
   RECEIPT_MAX_BYTES,
 } from "@/lib/crm/booking-expenses";
@@ -61,6 +62,7 @@ export async function addBookingExpenseAction(formData: FormData) {
       .parse(formData.get("spentOn") || undefined);
     const description = z.string().trim().max(500).parse(formData.get("description") || "") || null;
     const receipt = await readReceipt(formData.get("receipt"));
+    const reimbursable = formData.get("reimbursable") === "on";
 
     const client = await getPool().connect();
     try {
@@ -69,17 +71,17 @@ export async function addBookingExpenseAction(formData: FormData) {
         `
           INSERT INTO crm.booking_expenses
             (booking_id, category, description, amount, spent_on,
-             receipt, receipt_mime, receipt_name, receipt_size, created_by_user_id)
-          VALUES ($1::uuid, $2, $3, $4::numeric, $5::date, $6, $7, $8, $9, $10::uuid)
+             receipt, receipt_mime, receipt_name, receipt_size, created_by_user_id, reimbursable)
+          VALUES ($1::uuid, $2, $3, $4::numeric, $5::date, $6, $7, $8, $9, $10::uuid, $11)
         `,
         [
           bookingId, category, description, amount, spentOn ?? null,
           receipt?.bytes ?? null, receipt?.mime ?? null, receipt?.name ?? null,
-          receipt?.size ?? null, user.id,
+          receipt?.size ?? null, user.id, reimbursable,
         ],
       );
       await appendAuditActivity(client, { bookingId }, user,
-        `Expense added: ${expenseCategoryLabel(category).label} ${money(amount)}${receipt ? " (receipt attached)" : ""}`);
+        `Expense added: ${expenseCategoryLabel(category).label} ${money(amount)}${reimbursable ? ", to be paid back" : ""}${receipt ? " (receipt attached)" : ""}`);
       await client.query("COMMIT");
     } catch (error) {
       await client.query("ROLLBACK");
@@ -115,6 +117,57 @@ export async function attachExpenseReceiptAction(formData: FormData) {
     return { ok: true as const };
   } catch (error) {
     return actionFailureResult(error, "Could not attach that receipt.");
+  }
+}
+
+/**
+ * Mark an expense as yours ("none"), owed back ("due") or paid back ("paid").
+ * Being paid back is logged here only; the booking's paid amount is never touched,
+ * so reimbursements can't inflate what the race earned.
+ */
+export async function setExpenseReimbursementAction(formData: FormData) {
+  try {
+    const bookingId = uuid.parse(formData.get("bookingId"));
+    const expenseId = uuid.parse(formData.get("expenseId"));
+    const state = formData.get("state");
+    if (!isReimbursementState(state)) throw new Error("Pick how this expense is being handled.");
+    const { user } = await requireFinancialOperator(bookingId);
+    const client = await getPool().connect();
+    try {
+      await client.query("BEGIN");
+      const changed = await client.query<{ category: string; amount: string }>(
+        `
+          UPDATE crm.booking_expenses
+          SET reimbursable = ($3::text <> 'none'),
+              reimbursed_on = CASE WHEN $3::text = 'paid'
+                THEN COALESCE(reimbursed_on, (now() AT TIME ZONE 'America/New_York')::date)
+                ELSE NULL END,
+              updated_at = now()
+          WHERE id = $1::uuid AND booking_id = $2::uuid
+          RETURNING category, amount::text
+        `,
+        [expenseId, bookingId, state],
+      );
+      const row = changed.rows[0];
+      if (!row) throw new Error("Expense not found.");
+      const what = `${expenseCategoryLabel(row.category).label} ${money(Number(row.amount))}`;
+      await appendAuditActivity(client, { bookingId }, user,
+        state === "paid"
+          ? `Expense paid back: ${what}`
+          : state === "due"
+            ? `Expense marked reimbursable: ${what}`
+            : `Expense no longer reimbursable: ${what}`);
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+    refresh(bookingId);
+    return { ok: true as const };
+  } catch (error) {
+    return actionFailureResult(error, "Could not update that expense.");
   }
 }
 

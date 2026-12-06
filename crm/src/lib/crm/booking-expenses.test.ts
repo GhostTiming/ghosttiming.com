@@ -4,6 +4,8 @@ import {
   isAllowedReceipt,
   parseExpenseAmount,
   RECEIPT_MAX_BYTES,
+  reimbursementState,
+  summarizeExpenses,
 } from "./booking-expenses";
 
 describe("parseExpenseAmount", () => {
@@ -18,6 +20,29 @@ describe("parseExpenseAmount", () => {
       expect(parseExpenseAmount(raw)).toBeNull();
     }
     expect(parseExpenseAmount(undefined)).toBeNull();
+  });
+});
+
+describe("reimbursable expenses", () => {
+  const gas = { amount: "36.23", reimbursable: false, reimbursedOn: null };
+  const truckOwed = { amount: "44.00", reimbursable: true, reimbursedOn: null };
+  const truckPaid = { amount: "44.00", reimbursable: true, reimbursedOn: "2026-12-06" };
+
+  it("knows where each expense stands", () => {
+    expect(reimbursementState(gas)).toBe("none");
+    expect(reimbursementState(truckOwed)).toBe("due");
+    expect(reimbursementState(truckPaid)).toBe("paid");
+  });
+
+  it("keeps reimbursable money out of your costs, owed or paid back", () => {
+    expect(summarizeExpenses([gas, truckOwed])).toEqual({ ownCosts: 36.23, owedBack: 44, paidBack: 0 });
+    expect(summarizeExpenses([gas, truckPaid])).toEqual({ ownCosts: 36.23, owedBack: 0, paidBack: 44 });
+    expect(summarizeExpenses([])).toEqual({ ownCosts: 0, owedBack: 0, paidBack: 0 });
+  });
+
+  it("adds cents without float drift", () => {
+    const dimes = Array.from({ length: 3 }, () => ({ amount: "0.10", reimbursable: false, reimbursedOn: null }));
+    expect(summarizeExpenses(dimes).ownCosts).toBe(0.3);
   });
 });
 

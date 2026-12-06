@@ -57,6 +57,7 @@ type BookingRow = {
   payment_at: string | null;
   payment_due_at: string | null;
   expenses_total: string | null;
+  expenses_owed_back: string | null;
   catalog_race_listing_id: string | null;
   calendar_sync_status: string | null;
 };
@@ -219,6 +220,7 @@ export default async function BookingsPage({
         b.payment_at::text,
         b.payment_due_at::text,
         expenses.total::text AS expenses_total,
+        expenses.owed_back::text AS expenses_owed_back,
         event.catalog_race_listing_id,
         calendar_link.sync_status::text AS calendar_sync_status
       FROM crm.bookings b
@@ -232,7 +234,9 @@ export default async function BookingsPage({
       LEFT JOIN catalog.race_listings source_listing
         ON source_listing.id = source_prospect.race_listing_id
       LEFT JOIN LATERAL (
-        SELECT sum(expense.amount) AS total
+        SELECT
+          sum(expense.amount) FILTER (WHERE NOT expense.reimbursable) AS total,
+          sum(expense.amount) FILTER (WHERE expense.reimbursable AND expense.reimbursed_on IS NULL) AS owed_back
         FROM crm.booking_expenses expense
         WHERE expense.booking_id = b.id
       ) expenses ON true
@@ -585,6 +589,9 @@ export default async function BookingsPage({
                               <p className={`text-xs ${status.tone}`}>{status.label}</p>
                               {Number(booking.expenses_total ?? 0) > 0 ? (
                                 <p className="text-xs text-slate-400">−{money(booking.expenses_total, true)} costs</p>
+                              ) : null}
+                              {Number(booking.expenses_owed_back ?? 0) > 0 ? (
+                                <p className="text-xs text-amber-700">{money(booking.expenses_owed_back, true)} owed back</p>
                               ) : null}
                             </div>
                           ) : null}

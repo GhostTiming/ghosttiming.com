@@ -1317,6 +1317,10 @@ export const bookingExpenses = crm.table(
     description: text("description"),
     amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
     spentOn: date("spent_on"),
+    /** Someone else pays this back; it never counts against the race's earnings. */
+    reimbursable: boolean("reimbursable").notNull().default(false),
+    /** Day the money came back; null while still owed. */
+    reimbursedOn: date("reimbursed_on"),
     receipt: bytea("receipt"),
     receiptMime: text("receipt_mime"),
     receiptName: text("receipt_name"),

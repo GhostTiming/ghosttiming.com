@@ -1,18 +1,22 @@
 "use client";
 
-import { Camera, FileText, Paperclip, Plus, Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { Camera, Check, FileText, Paperclip, Plus, Trash2, Undo2 } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   addBookingExpenseAction,
   attachExpenseReceiptAction,
   deleteBookingExpenseAction,
+  setExpenseReimbursementAction,
 } from "@/app/expense-actions";
 import { PendingSubmitButton } from "@/components/pending-submit-button";
 import {
   EXPENSE_CATEGORIES,
   RECEIPT_MAX_BYTES,
   expenseCategoryLabel,
+  reimbursementState,
+  summarizeExpenses,
   type ExpenseCategory,
+  type ReimbursementState,
 } from "@/lib/crm/booking-expenses";
 
 export type BookingExpense = {
@@ -23,6 +27,10 @@ export type BookingExpense = {
   spentOn: string | null;
   hasReceipt: boolean;
   receiptMime: string | null;
+  /** Someone else pays this back, so it doesn't count against the race. */
+  reimbursable: boolean;
+  /** Day it was paid back (YYYY-MM-DD); null while still owed. */
+  reimbursedOn: string | null;
 };
 
 function money(value: number) {
@@ -73,6 +81,40 @@ async function withPreparedReceipt(formData: FormData) {
   return formData;
 }
 
+/** One-tap button that moves an expense between yours / owed back / paid back. */
+function ReimbursementButton({
+  bookingId,
+  expenseId,
+  state,
+  onError,
+  className,
+  children,
+}: {
+  bookingId: string;
+  expenseId: string;
+  state: ReimbursementState;
+  onError: (message: string | null) => void;
+  className: string;
+  children: ReactNode;
+}) {
+  return (
+    <form
+      action={async (formData) => {
+        onError(null);
+        const result = await setExpenseReimbursementAction(formData);
+        if (!result.ok) onError(result.message);
+      }}
+    >
+      <input type="hidden" name="bookingId" value={bookingId} />
+      <input type="hidden" name="expenseId" value={expenseId} />
+      <input type="hidden" name="state" value={state} />
+      <PendingSubmitButton className={className} pendingLabel="Saving…">
+        {children}
+      </PendingSubmitButton>
+    </form>
+  );
+}
+
 function ExpenseRow({ bookingId, expense }: { bookingId: string; expense: BookingExpense }) {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,6 +122,7 @@ function ExpenseRow({ bookingId, expense }: { bookingId: string; expense: Bookin
   const attachForm = useRef<HTMLFormElement>(null);
   const category = expenseCategoryLabel(expense.category);
   const receiptUrl = `/api/bookings/${bookingId}/expenses/${expense.id}/receipt`;
+  const payback = reimbursementState(expense);
 
   return (
     <li className="py-2">
@@ -100,10 +143,23 @@ function ExpenseRow({ bookingId, expense }: { bookingId: string; expense: Bookin
               {category.label}
               {expense.description ? <span className="font-normal text-slate-500"> · {expense.description}</span> : null}
             </span>
-            <span className="shrink-0 font-semibold tabular-nums text-slate-950">{money(Number(expense.amount))}</span>
+            <span
+              className={`shrink-0 font-semibold tabular-nums ${payback === "none" ? "text-slate-950" : "text-slate-400"}`}
+              title={payback === "none" ? undefined : "Reimbursable: not counted against this race"}
+            >
+              {money(Number(expense.amount))}
+            </span>
           </p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
             {expense.spentOn ? <span>{shortDay(expense.spentOn)}</span> : null}
+            {payback === "paid" ? (
+              <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                <Check aria-hidden className="size-3" />
+                Paid back{expense.reimbursedOn ? ` ${shortDay(expense.reimbursedOn)}` : ""}
+              </span>
+            ) : payback === "due" ? (
+              <span className="font-semibold text-amber-700">Waiting to be paid back</span>
+            ) : null}
             {expense.hasReceipt ? (
               <a href={receiptUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline">
                 {expense.receiptMime === "application/pdf" ? <FileText className="size-3" /> : <Paperclip className="size-3" />}
@@ -140,6 +196,48 @@ function ExpenseRow({ bookingId, expense }: { bookingId: string; expense: Bookin
                   <Camera className="size-3" /> Add receipt
                 </button>
               </form>
+            )}
+            {payback === "none" ? (
+              <ReimbursementButton
+                bookingId={bookingId}
+                expenseId={expense.id}
+                state="due"
+                onError={setError}
+                className="font-semibold text-slate-500 hover:text-brand-700"
+              >
+                Getting paid back?
+              </ReimbursementButton>
+            ) : payback === "due" ? (
+              <>
+                <ReimbursementButton
+                  bookingId={bookingId}
+                  expenseId={expense.id}
+                  state="paid"
+                  onError={setError}
+                  className="font-semibold text-brand-700 hover:underline"
+                >
+                  Mark paid back
+                </ReimbursementButton>
+                <ReimbursementButton
+                  bookingId={bookingId}
+                  expenseId={expense.id}
+                  state="none"
+                  onError={setError}
+                  className="font-semibold text-slate-500 hover:text-brand-700"
+                >
+                  Not reimbursable
+                </ReimbursementButton>
+              </>
+            ) : (
+              <ReimbursementButton
+                bookingId={bookingId}
+                expenseId={expense.id}
+                state="due"
+                onError={setError}
+                className="inline-flex items-center gap-1 font-semibold text-slate-500 hover:text-brand-700"
+              >
+                <Undo2 aria-hidden className="size-3" /> Undo
+              </ReimbursementButton>
             )}
             {confirming ? (
               <form
@@ -189,13 +287,19 @@ export function BookingExpenses({
   const [error, setError] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  const total = expenses.reduce((sum, expense) => sum + Number(expense.amount), 0);
+  const { ownCosts, owedBack, paidBack } = summarizeExpenses(expenses);
+  const hasReimbursable = expenses.some((expense) => expense.reimbursable);
 
   return (
     <div className="border-t border-slate-100 pt-4">
       <div className="flex items-baseline justify-between gap-2">
         <h3 className="text-sm font-bold text-slate-950">Expenses</h3>
-        {expenses.length ? <span className="text-sm font-semibold tabular-nums text-slate-700">{money(total)}</span> : null}
+        {expenses.length ? (
+          <span className="text-sm font-semibold tabular-nums text-slate-700">
+            {hasReimbursable ? <span className="font-normal text-slate-500">Your costs </span> : null}
+            {money(ownCosts)}
+          </span>
+        ) : null}
       </div>
       {expenses.length ? (
         <ul className="mt-1 divide-y divide-slate-100 text-sm">
@@ -209,8 +313,23 @@ export function BookingExpenses({
       {expenses.length > 0 && revenue != null && revenue > 0 ? (
         <p className="mt-1 flex justify-between border-t border-dashed border-slate-200 pt-2 text-sm">
           <span className="text-slate-500">Net after costs</span>
-          <span className="font-bold tabular-nums text-slate-950">{money(revenue - total)}</span>
+          <span className="font-bold tabular-nums text-slate-950">{money(revenue - ownCosts)}</span>
         </p>
+      ) : null}
+      {owedBack > 0 ? (
+        <p className="mt-1 flex justify-between text-sm">
+          <span className="text-amber-700">Waiting to be paid back</span>
+          <span className="font-semibold tabular-nums text-amber-700">{money(owedBack)}</span>
+        </p>
+      ) : null}
+      {paidBack > 0 ? (
+        <p className="mt-1 flex justify-between text-sm">
+          <span className="text-slate-500">Paid back</span>
+          <span className="font-semibold tabular-nums text-slate-500">{money(paidBack)}</span>
+        </p>
+      ) : null}
+      {hasReimbursable ? (
+        <p className="mt-1 text-xs text-slate-400">Reimbursable expenses and their paybacks stay out of this race&apos;s earnings.</p>
       ) : null}
 
       {adding ? (
@@ -285,6 +404,13 @@ export function BookingExpenses({
               placeholder="Shell on I-4, round trip…"
               className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
             />
+          </label>
+          <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
+            <input type="checkbox" name="reimbursable" className="mt-0.5 size-4 rounded border-slate-300 text-brand-700" />
+            <span>
+              I&apos;m getting paid back for this
+              <span className="block text-xs text-slate-500">Won&apos;t count against this race&apos;s earnings.</span>
+            </span>
           </label>
           <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-slate-300 bg-white px-3 py-2 text-sm text-slate-600 hover:border-brand-600">
             <Camera aria-hidden className="size-4 text-slate-400" />

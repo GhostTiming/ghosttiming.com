@@ -134,7 +134,8 @@ export async function BusinessDashboard({
         JOIN crm.pipeline_stages stage ON stage.id = b.stage_id
         JOIN crm.organizations client ON client.id = b.direct_client_organization_id
         LEFT JOIN LATERAL (
-          SELECT sum(expense.amount) AS total FROM crm.booking_expenses expense WHERE expense.booking_id = b.id
+          SELECT sum(expense.amount) FILTER (WHERE NOT expense.reimbursable) AS total
+          FROM crm.booking_expenses expense WHERE expense.booking_id = b.id
         ) expenses ON true
         WHERE b.archived_at IS NULL
           AND ($1::uuid[] IS NULL OR b.direct_client_organization_id = ANY($1::uuid[]))
