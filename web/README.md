@@ -24,6 +24,18 @@ viewer that mirrors workspace layout/state.
   - Cost notes: every request also produces Observability events while Observability
     Plus is on, so keep request counts low. Do not shorten the poll or publish
     intervals without re-estimating cost.
+- Results posted status (`/crew/results`, crew password):
+  - Enter a RunSignup race ID or a Race Roster event ID to see, per race, whether
+    results are online, how many, and when they last changed. Also as JSON:
+    `GET /api/results/status?rsu=<race id>` or `?rr=<event id>` (crew cookie).
+  - Read-only: only GET requests go to RunSignup and Race Roster
+    (`src/lib/results-status/`). Nothing is stored and nothing polls; each page
+    load checks once.
+  - RunSignup has no "last posted" time, so the page asks RunSignup whether any
+    result changed in the last 10 minutes, hour, 6 hours, day and week, stopping
+    at the first yes (up to 5 extra calls per race, sent one at a time).
+    Race Roster gives each result set's creation time.
+  - Settings: see the results section of `.env.example`.
 - Legacy API ingest (expensive; do not use for crew live):
   - `POST /api/ingest/<shortId>/reads` writes reads + aggregate counters.
   - `POST /api/ingest/<shortId>/state` updates event/workspace/mapping state.
