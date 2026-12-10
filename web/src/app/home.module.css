@@ -652,6 +652,11 @@
   margin-top: 1.5rem;
 }
 
+/* The small-screen rule pushes .buttonSmall right for the header; not here. */
+.runVibesLinks .buttonSmall {
+  margin-left: 0;
+}
+
 .runVibesLinks a:not(.buttonSmall) {
   color: var(--rose);
   font-weight: 600;
