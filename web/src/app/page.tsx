@@ -253,6 +253,26 @@ export default async function HomePage() {
           </div>
         </section>
 
+        {/* Links to Michelle's race finder (Google visibility step 4b, Dec 10, 2026): plain links, no nofollow, no tracking. */}
+        <section id="run-vibes" className={`${styles.section} ${styles.sectionCompact}`} aria-labelledby="run-vibes-heading">
+          <div className={styles.wrap}>
+            <div className={styles.runVibes}>
+              <h2 id="run-vibes-heading">Run Vibes</h2>
+              <p>
+                I built Run Vibes to answer the question a race listing never does: who is this race for? It covers
+                thousands of upcoming races with the feel of the day and, where past results exist, who shows up and
+                how the field usually finishes. The same data sits behind my race and market studies.
+              </p>
+              <div className={styles.runVibesLinks}>
+                <a href="https://getrunvibes.com" className={styles.buttonSmall}>
+                  Find a race on Run Vibes
+                </a>
+                <a href="https://getrunvibes.com/races">Races by state</a>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <section id="how" className={`${styles.section} ${styles.sectionAlt}`}>
           <div className={styles.wrap}>
             <div className={styles.sectionHead}>
@@ -294,6 +314,7 @@ export default async function HomePage() {
           <nav aria-label="Footer">
             <a href="#record">Track record</a>
             <a href="#contact">Request support</a>
+            <a href="https://getrunvibes.com">Run Vibes</a>
           </nav>
         </div>
       </footer>
