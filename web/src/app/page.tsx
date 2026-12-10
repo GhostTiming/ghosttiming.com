@@ -260,8 +260,8 @@ export default async function HomePage() {
               <h2 id="run-vibes-heading">Run Vibes</h2>
               <p>
                 I built Run Vibes to answer the question a race listing never does: who is this race for? It covers
-                thousands of upcoming races with the feel of the day, who shows up and how the field usually
-                finishes. The same data sits behind my race and market studies.
+                thousands of upcoming races with the feel of the day and, where past results exist, who shows up and
+                how the field usually finishes. The same data sits behind my race and market studies.
               </p>
               <div className={styles.runVibesLinks}>
                 <a href="https://getrunvibes.com" className={styles.buttonSmall}>
