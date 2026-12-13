@@ -29,8 +29,8 @@ export default function ContactPage({ searchParams }: { searchParams: { need?: s
             <h2>What helps me quote quickly</h2>
             <p>Race date and location, your distances, how many people you expect and where registration lives.</p>
             <p>
-              Need the whole event produced and not just timed? I work with{" "}
-              <a href="/event-organizers.html">Run 4 a Cause</a> on full event support.
+              Putting on a race? I time for race directors together with{" "}
+              <a href="/event-organizers.html">Run 4 a Cause</a>, who bring the equipment and event support.
             </p>
           </div>
           <ContactForm initialNeed={searchParams.need} />
