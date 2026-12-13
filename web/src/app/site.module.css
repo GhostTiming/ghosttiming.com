@@ -1,0 +1,341 @@
+/* Shared pieces for the multi-page Ghost Timing site. Colors come from .page in home.module.css. */
+
+.menu {
+  display: none;
+  position: relative;
+}
+
+.menu summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.9375rem;
+}
+
+.menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.menu nav {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.6rem);
+  min-width: 15rem;
+  display: grid;
+  padding: 0.5rem;
+  background: var(--night-deep);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.menu nav a {
+  padding: 0.65rem 0.8rem;
+  text-decoration: none;
+  border-radius: 8px;
+}
+
+.menu nav a:hover {
+  background: var(--night-raised);
+}
+
+.pageHero {
+  padding: clamp(2.5rem, 6vw, 4.5rem) 0 clamp(2.5rem, 5vw, 3.5rem);
+  background:
+    radial-gradient(ellipse 60% 70% at 85% 30%, rgba(255, 178, 63, 0.08), transparent 70%),
+    var(--night);
+}
+
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+  color: var(--mist);
+}
+
+.crumbs li + li::before {
+  content: "/";
+  margin-right: 0.5rem;
+  color: var(--line);
+}
+
+.crumbs a {
+  color: var(--mist);
+}
+
+.pageTitle {
+  margin: 0;
+  max-width: 20ch;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 800;
+  font-size: clamp(2.6rem, 6vw, 4.4rem);
+  line-height: 0.98;
+}
+
+.answer {
+  margin: 1.5rem 0 0;
+  max-width: 44rem;
+  font-size: 1.15rem;
+  line-height: 1.65;
+  color: var(--ghost);
+}
+
+.byline {
+  margin: 1.25rem 0 0;
+  font-size: 0.9rem;
+  color: var(--mist);
+}
+
+.prose {
+  max-width: 46rem;
+}
+
+.prose h2 {
+  margin: 0 0 1rem;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 800;
+  font-size: clamp(1.9rem, 4vw, 2.6rem);
+  line-height: 1.05;
+}
+
+.prose h3 {
+  margin: 1.75rem 0 0.4rem;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.prose p,
+.prose li {
+  color: var(--mist);
+}
+
+.prose p {
+  margin: 0 0 1rem;
+}
+
+.prose ul,
+.prose ol {
+  margin: 0 0 1rem;
+  padding-left: 1.25rem;
+}
+
+.prose li {
+  margin-bottom: 0.5rem;
+}
+
+.prose strong {
+  color: var(--ghost);
+  font-weight: 600;
+}
+
+.prose a,
+.faq a {
+  color: var(--rose);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 1.5rem;
+  background: var(--night-deep);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  text-decoration: none;
+}
+
+.sectionAltCards .card {
+  background: var(--night);
+}
+
+.card:hover {
+  border-color: var(--mist);
+}
+
+.card h3 {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 800;
+  font-size: 1.6rem;
+  line-height: 1.05;
+}
+
+.card p {
+  margin: 0 0 1rem;
+  color: var(--mist);
+  font-size: 0.98rem;
+}
+
+.cardMore {
+  margin-top: auto;
+  color: var(--rose);
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.faq {
+  max-width: 46rem;
+  border-top: 1px solid var(--line);
+}
+
+.faq details {
+  border-bottom: 1px solid var(--line);
+}
+
+.faq summary {
+  cursor: pointer;
+  padding: 1rem 0;
+  font-weight: 600;
+}
+
+.faq details p {
+  margin: 0 0 1.1rem;
+  color: var(--mist);
+}
+
+.cityList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0;
+  margin: 0 0 1.5rem;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.cityList li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0;
+  padding: 0.6rem 1rem 0.6rem 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--ghost);
+}
+
+.cityList span:last-child {
+  font-family: var(--font-display), sans-serif;
+  font-weight: 600;
+  font-size: 1.2rem;
+  color: var(--amber);
+  font-variant-numeric: tabular-nums;
+}
+
+.ctaBand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+
+.ctaBand h2 {
+  margin: 0;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 800;
+  font-size: clamp(2rem, 4.5vw, 3rem);
+  line-height: 1;
+}
+
+.ctaBand p {
+  margin: 0.6rem 0 0;
+  max-width: 36rem;
+  color: var(--mist);
+}
+
+.footerGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) repeat(3, minmax(0, 1fr));
+  gap: 2rem;
+  width: 100%;
+}
+
+.footerGrid h2 {
+  margin: 0 0 0.6rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mist);
+}
+
+.footerGrid ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.footerGrid li {
+  margin-bottom: 0.4rem;
+}
+
+.footerGrid a {
+  text-decoration: none;
+  color: var(--ghost);
+}
+
+.footerGrid a:hover {
+  text-decoration: underline;
+}
+
+.footerGrid p {
+  margin: 0 0 0.5rem;
+  color: var(--mist);
+}
+
+.select {
+  width: 100%;
+  padding: 0.75rem 0.9rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--night);
+  color: var(--ghost);
+  font: inherit;
+  font-size: 1rem;
+  color-scheme: dark;
+}
+
+@media (max-width: 860px) {
+  .menu {
+    display: block;
+    margin-left: auto;
+  }
+
+  .hideSmall {
+    display: none !important;
+  }
+
+  .footerGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.prose h2 {
+  margin-top: 2.75rem;
+}
+
+.prose > h2:first-child {
+  margin-top: 0;
+}
+
+.prose ul {
+  list-style: disc;
+}
+
+.prose ol {
+  list-style: decimal;
+}

@@ -9,6 +9,7 @@ type ContactPayload = {
   name: string;
   email: string;
   phone?: string;
+  need?: string;
   eventDate?: string;
   eventLocation?: string;
   message: string;
@@ -85,6 +86,7 @@ export async function POST(request: Request) {
     const name = sanitizeText(body.name, 120);
     const email = sanitizeText(body.email, 254).toLowerCase();
     const phone = sanitizeText(body.phone, 40);
+    const need = sanitizeText(body.need, 80);
     const eventDate = sanitizeText(body.eventDate, 20);
     const eventLocation = sanitizeText(body.eventLocation, 160);
     const message = sanitizeText(body.message, 4000);
@@ -145,6 +147,7 @@ export async function POST(request: Request) {
       `Name: ${name}`,
       `Email: ${email}`,
       `Phone: ${phone || "Not provided"}`,
+      `Looking for: ${need || "Not provided"}`,
       `Event Date: ${eventDate || "Not provided"}`,
       `Event Location: ${eventLocation || "Not provided"}`,
       "",
@@ -159,7 +162,7 @@ export async function POST(request: Request) {
       to: toEmail,
       from: fromEmail,
       replyTo: email,
-      subject: "New Ghost Timing Contact Form Submission",
+      subject: need ? `Ghost Timing inquiry: ${need}` : "New Ghost Timing Contact Form Submission",
       text: lines.join("\n"),
     });
 

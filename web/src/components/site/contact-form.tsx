@@ -2,10 +2,20 @@
 
 import { useEffect, useRef, useState } from "react";
 import styles from "@/app/home.module.css";
+import site from "@/app/site.module.css";
+
+const NEEDS = [
+  { value: "race-timing", label: "Timing for my race" },
+  { value: "timing-support", label: "Timing support for my timing company" },
+  { value: "consulting", label: "Operations consulting" },
+  { value: "race-study", label: "A race study" },
+  { value: "other", label: "Something else" },
+];
 
 type Status = { tone: "idle" | "busy" | "error" | "done"; text: string };
 
-export function ContactForm() {
+export function ContactForm({ initialNeed }: { initialNeed?: string }) {
+  const defaultNeed = NEEDS.some((n) => n.value === initialNeed) ? initialNeed : "race-timing";
   const startedAt = useRef("");
   const [status, setStatus] = useState<Status>({ tone: "idle", text: "" });
 
@@ -31,6 +41,7 @@ export function ContactForm() {
           name: value("name"),
           email: value("email"),
           phone: value("phone"),
+          need: NEEDS.find((n) => n.value === value("need"))?.label ?? "",
           eventDate: value("eventDate"),
           eventLocation: value("eventLocation"),
           message: value("message"),
@@ -68,6 +79,16 @@ export function ContactForm() {
         <span>Phone, if you&apos;d rather talk</span>
         <input name="phone" type="tel" autoComplete="tel" />
       </label>
+      <label className={styles.field}>
+        <span>How can I help?</span>
+        <select name="need" defaultValue={defaultNeed} className={site.select}>
+          {NEEDS.map((n) => (
+            <option key={n.value} value={n.value}>
+              {n.label}
+            </option>
+          ))}
+        </select>
+      </label>
       <div className={styles.fieldPair}>
         <label className={styles.field}>
           <span>Race date</span>
@@ -79,7 +100,7 @@ export function ContactForm() {
         </label>
       </div>
       <label className={styles.field}>
-        <span>What do you need?</span>
+        <span>Tell me about it</span>
         <textarea name="message" rows={5} required />
       </label>
       <input type="text" name="website" tabIndex={-1} autoComplete="off" className={styles.trap} aria-hidden />
