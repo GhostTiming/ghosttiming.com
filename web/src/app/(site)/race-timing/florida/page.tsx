@@ -29,7 +29,12 @@ const FAQ: FaqItem[] = [
 
 export default async function FloridaPage() {
   const stats = await getSiteStats();
-  const florida = stats ? stats.points.filter((p) => p.label.endsWith(", FL")) : [];
+  // city_counts has one row per rounded coordinate, so a city can appear more than once. Combine by name.
+  const byCity = new Map<string, number>();
+  for (const p of stats?.points ?? []) {
+    if (p.label.endsWith(", FL")) byCity.set(p.label, (byCity.get(p.label) ?? 0) + p.events);
+  }
+  const florida = Array.from(byCity, ([label, events]) => ({ label, events })).sort((a, b) => b.events - a.events);
   const floridaTotal = florida.reduce((sum, p) => sum + p.events, 0);
   const top = florida.slice(0, 12);
 
