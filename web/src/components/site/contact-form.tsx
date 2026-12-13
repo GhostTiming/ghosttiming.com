@@ -12,7 +12,9 @@ const NEEDS = [
   { value: "other", label: "Something else" },
 ];
 
-type Status = { tone: "idle" | "busy" | "error" | "done"; text: string };
+type Status = { tone: "idle" | "busy" | "error" | "done"; text: string; mailto?: string };
+
+const EMAIL = "info@ghosttiming.com";
 
 export function ContactForm({ initialNeed }: { initialNeed?: string }) {
   const defaultNeed = NEEDS.some((n) => n.value === initialNeed) ? initialNeed : "race-timing";
@@ -32,6 +34,20 @@ export function ContactForm({ initialNeed }: { initialNeed?: string }) {
       setStatus({ tone: "error", text: "Add your name, email and a short note so I can reply." });
       return;
     }
+    // If sending fails on our side, hand the visitor an email link with what they typed so nothing is lost.
+    const needLabel = NEEDS.find((n) => n.value === value("need"))?.label ?? "";
+    const fallback = `mailto:${EMAIL}?subject=${encodeURIComponent(`Ghost Timing inquiry${needLabel ? `: ${needLabel}` : ""}`)}&body=${encodeURIComponent(
+      [
+        value("message"),
+        "",
+        `Name: ${value("name")}`,
+        value("phone") ? `Phone: ${value("phone")}` : "",
+        value("eventDate") ? `Race date: ${value("eventDate")}` : "",
+        value("eventLocation") ? `Where: ${value("eventLocation")}` : "",
+      ]
+        .filter((line, i) => i < 2 || line)
+        .join("\n"),
+    )}`;
     setStatus({ tone: "busy", text: "Sending…" });
     try {
       const response = await fetch("/api/contact", {
@@ -51,6 +67,10 @@ export function ContactForm({ initialNeed }: { initialNeed?: string }) {
       });
       const result = await response.json().catch(() => null);
       if (!response.ok) {
+        if (response.status >= 500) {
+          setStatus({ tone: "error", text: "That didn't go through on my end.", mailto: fallback });
+          return;
+        }
         setStatus({
           tone: "error",
           text: typeof result?.error === "string" ? result.error : "That didn't go through. Check the fields and send again.",
@@ -61,7 +81,7 @@ export function ContactForm({ initialNeed }: { initialNeed?: string }) {
       startedAt.current = String(Date.now());
       setStatus({ tone: "done", text: "Sent. I'll reply to the email you gave, usually within a day." });
     } catch {
-      setStatus({ tone: "error", text: "That didn't go through. Email info@ghosttiming.com instead." });
+      setStatus({ tone: "error", text: "That didn't go through.", mailto: fallback });
     }
   }
 
@@ -109,6 +129,12 @@ export function ContactForm({ initialNeed }: { initialNeed?: string }) {
       </button>
       <p className={styles.formStatus} data-tone={status.tone} aria-live="polite">
         {status.text}
+        {status.mailto ? (
+          <>
+            {" "}
+            <a href={status.mailto}>Send it as an email instead</a>, with everything you typed already filled in.
+          </>
+        ) : null}
       </p>
     </form>
   );
