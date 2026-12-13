@@ -65,7 +65,7 @@ const FAQ: FaqItem[] = [
   },
   {
     q: "Can you time a race outside Florida?",
-    a: "Yes. For races beyond a reasonable drive from Orlando I time remotely: someone sets up the equipment on-site and I run scoring and results live from here.",
+    a: "Yes. For races beyond a reasonable drive from Orlando I time remotely: the equipment is mailed to you, your crew sets it up and I run scoring and results live from here.",
   },
 ];
 
