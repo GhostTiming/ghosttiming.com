@@ -8,6 +8,7 @@ import {
   type GoogleConnectionRow,
 } from "@/lib/crm/google-sync";
 import { readGoogleOAuthClientId } from "@/lib/google/oauth";
+import { countNewInquiries } from "@/lib/crm/inquiries";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,7 @@ export default async function CrmLayout({ children }: { children: ReactNode }) {
      ORDER BY connected_at ASC`,
     [access.user.id],
   );
+  const newInquiries = access.canAccessAdminConsole ? await countNewInquiries(getPool()) : null;
   return (
     <AppShell
       user={access.user}
@@ -35,6 +37,7 @@ export default async function CrmLayout({ children }: { children: ReactNode }) {
       }
       googleClientId={readGoogleOAuthClientId()}
       googleConnections={connections.rows}
+      newInquiries={newInquiries}
     >
       {children}
     </AppShell>

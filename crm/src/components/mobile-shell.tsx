@@ -7,6 +7,7 @@ import {
   CalendarDays,
   ClipboardList,
   Contact,
+  Inbox,
   LayoutDashboard,
   Menu,
   Search,
@@ -42,6 +43,7 @@ export function MobileShell({
   canAccessTasks,
   canAccessGoogle,
   canAccessAdminConsole,
+  newInquiries,
   search,
 }: {
   userName: string;
@@ -51,6 +53,7 @@ export function MobileShell({
   canAccessTasks: boolean;
   canAccessGoogle: boolean;
   canAccessAdminConsole: boolean;
+  newInquiries: number | null;
   search: ReactNode;
 }) {
   const pathname = usePathname();
@@ -79,6 +82,15 @@ export function MobileShell({
       : []),
   ];
   const more: NavItem[] = [
+    ...(newInquiries !== null
+      ? [
+          {
+            href: "/inquiries",
+            label: newInquiries ? `Inquiries (${newInquiries} new)` : "Inquiries",
+            icon: Inbox,
+          },
+        ]
+      : []),
     ...(canAccessOperations
       ? [
           { href: "/organizations", label: "Organizations", icon: Building2 },

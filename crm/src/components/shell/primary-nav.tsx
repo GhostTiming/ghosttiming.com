@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
-export type PrimaryNavItem = { href: string; label: string };
+export type PrimaryNavItem = { href: string; label: string; badge?: number };
 
 /** Top-bar links. The active page gets white text and a signal-orange start line. */
 export function PrimaryNav({ items, children }: { items: PrimaryNavItem[]; children?: ReactNode }) {
@@ -23,6 +23,13 @@ export function PrimaryNav({ items, children }: { items: PrimaryNavItem[]; child
             }`}
           >
             {item.label}
+            {item.badge ? (
+              <span className="ml-1.5 rounded-full bg-signal-500 px-1.5 py-px text-[11px] font-semibold leading-4 text-white">
+                <span className="sr-only">, </span>
+                {item.badge}
+                <span className="sr-only"> new</span>
+              </span>
+            ) : null}
             {active ? (
               <span aria-hidden className="absolute inset-x-3 bottom-0 h-[3px] rounded-t-sm bg-signal-500" />
             ) : null}

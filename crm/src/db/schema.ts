@@ -1348,6 +1348,55 @@ export const savedViews = crm.table("saved_views", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Inquiries sent from the public ghosttiming.com contact form.
+ * `routing` follows Michelle's rule: timing for a client without its own
+ * equipment is a Run 4 a Cause opportunity; anything without equipment is
+ * Ghost Timing's alone. `details` holds the need-specific answers.
+ */
+export const websiteInquiries = crm.table(
+  "website_inquiries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    need: text("need").notNull(),
+    routing: text("routing").notNull(),
+    status: text("status").notNull().default("new"),
+    name: text("name").notNull(),
+    email: text("email").notNull(),
+    phone: text("phone"),
+    organization: text("organization"),
+    eventName: text("event_name"),
+    eventDate: date("event_date"),
+    location: text("location"),
+    message: text("message"),
+    details: jsonb("details").notNull().default({}),
+    sourcePage: text("source_page"),
+    emailNotifiedAt: timestamp("email_notified_at", { withTimezone: true }),
+    handledAt: timestamp("handled_at", { withTimezone: true }),
+    handledByUserId: uuid("handled_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("website_inquiries_status_created_idx").on(table.status, table.createdAt),
+    check(
+      "website_inquiries_need_check",
+      sql`${table.need} IN ('race_timing', 'timing_support', 'consulting', 'race_study', 'other')`,
+    ),
+    check(
+      "website_inquiries_routing_check",
+      sql`${table.routing} IN ('run_4_a_cause', 'ghost_timing', 'review')`,
+    ),
+    check(
+      "website_inquiries_status_check",
+      sql`${table.status} IN ('new', 'replied', 'closed', 'spam')`,
+    ),
+  ],
+);
+
 export type CrmUser = typeof users.$inferSelect;
 export type UserOrganizationMembership =
   typeof userOrganizationMemberships.$inferSelect;
@@ -1364,3 +1413,4 @@ export type CadenceEnrollment = typeof cadenceEnrollments.$inferSelect;
 export type EmailDraft = typeof emailDrafts.$inferSelect;
 export type Activity = typeof activities.$inferSelect;
 export type Task = typeof tasks.$inferSelect;
+export type WebsiteInquiry = typeof websiteInquiries.$inferSelect;

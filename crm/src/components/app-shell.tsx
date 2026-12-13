@@ -27,6 +27,7 @@ export function AppShell({
   viewingAs,
   googleClientId,
   googleConnections,
+  newInquiries,
   children,
 }: {
   user: CrmUser;
@@ -39,6 +40,7 @@ export function AppShell({
   viewingAs: { email: string; role: string } | null;
   googleClientId: string;
   googleConnections: GoogleConnectionRow[];
+  newInquiries: number | null;
   children: ReactNode;
 }) {
   return (
@@ -75,6 +77,9 @@ export function AppShell({
               ...(canAccessOperations ? [{ href: "/bookings", label: "Bookings" }] : []),
               ...(canAccessProspecting ? [{ href: "/prospecting", label: "Prospecting" }] : []),
               ...(canAccessTasks ? [{ href: "/tasks", label: "Tasks" }] : []),
+              ...(newInquiries !== null
+                ? [{ href: "/inquiries", label: "Inquiries", badge: newInquiries }]
+                : []),
             ]}
           >
             <HeaderMoreNav
@@ -99,6 +104,7 @@ export function AppShell({
           canAccessTasks={canAccessTasks}
           canAccessGoogle={canAccessGoogle}
           canAccessAdminConsole={canAccessAdminConsole}
+          newInquiries={newInquiries}
           search={<GlobalSearch />}
         />
       </header>
