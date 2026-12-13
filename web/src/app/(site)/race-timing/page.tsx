@@ -137,8 +137,8 @@ export default async function RaceTimingPage() {
           ))}
         </ol>
         <p className={styles.organizers}>
-          I time races for race directors together with Run 4 a Cause. They
-          bring the equipment and event support and I run your timing, so it all comes from one team.
+          When I time your race, you get all of us at Run 4 a Cause. Together we bring the equipment, the event
+          support and the timing, so everything comes from one team.
         </p>
       </Section>
 

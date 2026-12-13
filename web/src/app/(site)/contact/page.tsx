@@ -29,8 +29,8 @@ export default function ContactPage({ searchParams }: { searchParams: { need?: s
             <h2>What helps me quote quickly</h2>
             <p>Race date and location, your distances, how many people you expect and where registration lives.</p>
             <p>
-              Putting on a race? I time for race directors together with{" "}
-              Run 4 a Cause, who bring the equipment and event support.
+              Putting on a race? You get all of us at Run 4 a Cause. Together we bring the equipment, the event
+              support and the timing.
             </p>
           </div>
           <ContactForm initialNeed={searchParams.need} />
