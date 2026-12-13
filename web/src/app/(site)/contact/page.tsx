@@ -30,7 +30,7 @@ export default function ContactPage({ searchParams }: { searchParams: { need?: s
             <p>Race date and location, your distances, how many people you expect and where registration lives.</p>
             <p>
               Putting on a race? I time for race directors together with{" "}
-              <a href="/event-organizers.html">Run 4 a Cause</a>, who bring the equipment and event support.
+              Run 4 a Cause, who bring the equipment and event support.
             </p>
           </div>
           <ContactForm initialNeed={searchParams.need} />
