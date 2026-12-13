@@ -81,16 +81,16 @@ export const GUIDES: Guide[] = [
   },
   {
     slug: "what-your-race-timer-needs",
-    title: "What your race timer needs from you, and when",
+    title: "What your race timer needs from you",
     description:
-      "A race director's checklist of what to send your timer: course layout, start times, awards, age groups and registration access, with a timeline for each.",
-    summary: "The short list of details that make race day go smoothly, and when to send them.",
+      "A race director's checklist of what to send your timer: course layout, start times, awards, age groups, registration access and a race-day contact.",
+    summary: "The short list of details that make race day go smoothly.",
     answer:
-      "Your race timer needs five things from you: your course layout, your start times, your awards structure, access to your registration data and a race-day contact. Send them at least two weeks out, and tell your timer whenever one of them changes.",
+      "Your race timer needs five things from you: your course layout, your start times, your awards structure, access to your registration data and a race-day contact. Send them as early as you have them, and tell your timer whenever one of them changes.",
     updated: "2026-12-13",
     body: (
       <>
-        <h2>When you book</h2>
+        <h2>The basics</h2>
         <ul>
           <li>
             <strong>Date, location and distances.</strong> Every distance, including the kids&apos; run if it&apos;s
@@ -105,7 +105,7 @@ export const GUIDES: Guide[] = [
           </li>
         </ul>
 
-        <h2>Two to four weeks out</h2>
+        <h2>How the race gets scored</h2>
         <ul>
           <li>
             <strong>Start times.</strong> For every distance and every wave.
@@ -125,7 +125,7 @@ export const GUIDES: Guide[] = [
           </li>
         </ul>
 
-        <h2>Race week</h2>
+        <h2>Race-day logistics</h2>
         <ul>
           <li>
             <strong>How bibs are being assigned.</strong> Ahead of time or at packet pickup, and by whom.
@@ -138,6 +138,13 @@ export const GUIDES: Guide[] = [
           </li>
         </ul>
 
+        <h2>Earlier is always better</h2>
+        <p>
+          None of this needs to wait for race week. The sooner your timer has the full picture, the more time there is
+          to build the scoring, check it against your website and catch problems while they&apos;re still easy to fix.
+          If a detail isn&apos;t decided yet, say so and send the rest.
+        </p>
+
         <h2>The one that causes the most trouble</h2>
         <p>
           Changes. A start time moves by fifteen minutes, an age group gets added, a 10K becomes a 5-miler. The website
@@ -149,7 +156,7 @@ export const GUIDES: Guide[] = [
     faq: [
       {
         q: "How early should I send my timer race details?",
-        a: "Send the basics when you book and the full details, including start times and awards, two to four weeks before race day.",
+        a: "As early as you have them. Ideally your timer has everything when you book or soon after, with updates as soon as anything changes.",
       },
       {
         q: "Does my timer need access to my registration account?",
@@ -168,7 +175,7 @@ export const GUIDES: Guide[] = [
       "A practical way to structure overall, masters and age group awards for a 5K or longer race so they're fair, easy to score and quick to hand out.",
     summary: "How to structure awards so they're fair, easy to score and quick to hand out.",
     answer:
-      "A solid starting point for most races is top three overall, a masters award and top three in each age group, with separate female and male awards in every category. Decide up front whether a runner can win more than one award, and publish all of it on your race website.",
+      "A solid starting point for most races is top three overall, a masters award and top three in each age group, with separate female and male awards in every category. Decide up front whether a runner can win more than one award, publish all of it on your race website and consider rolling awards so the ceremony stays short.",
     updated: "2026-12-13",
     body: (
       <>
@@ -211,10 +218,39 @@ export const GUIDES: Guide[] = [
           reasoning is in <Link href="/guides/gun-time-vs-chip-time">gun time vs chip time</Link>.
         </p>
 
-        <h2>Keep the ceremony moving</h2>
+        <h2>Keep it moving with rolling awards</h2>
+        <p>
+          A long awards ceremony is where a great race morning loses its energy. Reading every age group from the
+          stage can take longer than the race did, and most of the crowd is waiting on one name.
+        </p>
+        <p>
+          Rolling awards fix that. Celebrate your top overall winners on stage, where the moment belongs, and send age
+          group winners to a separate awards pickup spot. As each age group is settled, winners check their result and
+          collect their award whenever they&apos;re ready.
+        </p>
+        <ul>
+          <li>
+            <strong>Runners get their awards sooner.</strong> Nobody waits an hour to hear their name, and nobody
+            leaves before their category is called.
+          </li>
+          <li>
+            <strong>The stage stays special.</strong> Your overall winners get a real moment in front of a crowd
+            that&apos;s still there.
+          </li>
+          <li>
+            <strong>Late finishers don&apos;t hold anything up.</strong> An age group with runners still on course
+            simply opens for pickup once it&apos;s decided.
+          </li>
+        </ul>
+        <p>
+          To make it work, put the pickup spot somewhere easy to find, give it a volunteer or two with the award lists
+          and tell runners about it before the race and at the finish.
+        </p>
+
+        <h2>A few things that help either way</h2>
         <ul>
           <li>Publish the full awards structure on your website so nobody is surprised.</li>
-          <li>Set an awards time and stick to it. Categories with runners still on course can be announced after.</li>
+          <li>If you hold a ceremony, set a time and stick to it.</li>
           <li>Collect ages or birthdates at registration. A runner with no age can&apos;t be placed in an age group.</li>
         </ul>
       </>
@@ -223,6 +259,10 @@ export const GUIDES: Guide[] = [
       {
         q: "How many age group awards should a 5K give?",
         a: "Top three female and male in each age group is the most common setup. Smaller races often award only first place or use ten-year age groups to keep the number manageable.",
+      },
+      {
+        q: "What are rolling awards?",
+        a: "Rolling awards means age group winners pick up their awards from a separate awards pickup spot as soon as their category is final, while only the top overall winners are recognized on stage. It keeps the ceremony short and gets runners their awards sooner.",
       },
       {
         q: "What age is masters in a road race?",

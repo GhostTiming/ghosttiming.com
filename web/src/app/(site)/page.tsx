@@ -217,7 +217,7 @@ export default async function HomePage() {
             {
               href: "/guides/what-your-race-timer-needs",
               title: "What your timer needs from you",
-              body: "The short list of details that make race day go smoothly, and when to send them.",
+              body: "The short list of details that make race day go smoothly.",
               more: "Read the guide",
             },
             {
