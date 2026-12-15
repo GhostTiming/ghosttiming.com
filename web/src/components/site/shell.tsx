@@ -4,6 +4,7 @@ import { Big_Shoulders_Display, Montserrat } from "next/font/google";
 import styles from "@/app/home.module.css";
 import site from "@/app/site.module.css";
 import { CONTACT_EMAIL, crumbSchema, faqSchema, type Crumb, type FaqItem } from "@/lib/site";
+import { SiteTracker } from "@/components/site/site-tracker";
 
 const display = Big_Shoulders_Display({ subsets: ["latin"], weight: ["600", "800"], variable: "--font-display" });
 const body = Montserrat({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-body" });
@@ -58,6 +59,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
+      <SiteTracker />
       <main id="main">{children}</main>
 
       <footer className={styles.footer}>
@@ -93,6 +95,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
                 <li><Link href="/track-record">Track record</Link></li>
                 <li><Link href="/guides">Guides</Link></li>
                 <li><Link href="/contact">Contact</Link></li>
+                <li><Link href="/privacy">Privacy</Link></li>
                 <li><a href="https://getrunvibes.com">Run Vibes</a></li>
               </ul>
             </div>

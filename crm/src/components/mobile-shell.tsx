@@ -7,7 +7,7 @@ import {
   CalendarDays,
   ClipboardList,
   Contact,
-  Inbox,
+  Globe,
   LayoutDashboard,
   Menu,
   Search,
@@ -85,9 +85,9 @@ export function MobileShell({
     ...(newInquiries !== null
       ? [
           {
-            href: "/inquiries",
-            label: newInquiries ? `Inquiries (${newInquiries} new)` : "Inquiries",
-            icon: Inbox,
+            href: "/website",
+            label: newInquiries ? `Website (${newInquiries} new)` : "Website",
+            icon: Globe,
           },
         ]
       : []),

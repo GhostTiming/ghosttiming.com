@@ -21,7 +21,7 @@ export const runtime = "nodejs";
 
 const MIN_SUBMISSION_AGE_MS = 2500;
 const MAX_SUBMISSION_AGE_MS = 1000 * 60 * 60 * 2;
-const CRM_INQUIRIES_URL = "https://crm.ghosttiming.com/inquiries";
+const CRM_INQUIRIES_URL = "https://crm.ghosttiming.com/website/inquiries";
 
 /** One line of text: no control characters, no angle brackets, single spaces. */
 function line(value: unknown, max = 200): string {
@@ -154,6 +154,7 @@ export async function POST(request: Request) {
   const location = asksAboutRace ? line(body.location, 160) : "";
   const message = paragraph(body.message);
   const sourcePage = line(body.sourcePage, 200);
+  const visitId = /^[0-9a-f-]{36}$/i.test(line(body.visitId, 64)) ? line(body.visitId, 64) : "";
   const details = readDetails(need, body.details);
 
   if (!name) return bad("Add your name so I know who I'm talking to.");
@@ -175,11 +176,11 @@ export async function POST(request: Request) {
       const sql = neon(databaseUrl);
       const rows = await sql`
         INSERT INTO crm.website_inquiries
-          (need, routing, name, email, phone, organization, event_name, event_date, location, message, details, source_page)
+          (need, routing, name, email, phone, organization, event_name, event_date, location, message, details, source_page, session_id)
         VALUES
           (${need}, ${routing}, ${name}, ${email}, ${phone || null}, ${organization || null},
            ${eventName || null}, ${eventDate || null}::date, ${location || null}, ${message || null},
-           ${JSON.stringify(details)}::jsonb, ${sourcePage || null})
+           ${JSON.stringify(details)}::jsonb, ${sourcePage || null}, ${visitId || null})
         RETURNING id
       `;
       inquiryId = String(rows[0]?.id ?? "") || null;

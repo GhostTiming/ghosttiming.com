@@ -23,6 +23,7 @@ export const PUBLIC_PATHS = [
   "/guides/what-your-race-timer-needs",
   "/guides/race-awards-and-age-groups",
   "/contact",
+  "/privacy",
 ];
 
 export function pageMeta({ title, description, path }: { title: string; description: string; path: string }): Metadata {

@@ -7,7 +7,7 @@ import { requireAdminConsole } from "@/lib/auth/server";
 import { inquiryStatuses } from "@/lib/crm/inquiries";
 
 function revalidateInquiries() {
-  revalidatePath("/inquiries");
+  revalidatePath("/website/inquiries");
 }
 
 export async function updateInquiryStatusAction(formData: FormData) {

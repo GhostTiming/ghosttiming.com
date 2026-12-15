@@ -50,6 +50,7 @@ export type InquiryRow = {
   message: string | null;
   details: Record<string, unknown>;
   sourcePage: string | null;
+  sessionId: string | null;
   emailNotifiedAt: string | null;
   handledAt: string | null;
   handledByName: string | null;
@@ -87,6 +88,7 @@ export async function listInquiries(pool: Pool, filter: InquiryFilter): Promise<
         i.message,
         i.details,
         i.source_page AS "sourcePage",
+        i.session_id AS "sessionId",
         i.email_notified_at AS "emailNotifiedAt",
         i.handled_at AS "handledAt",
         u.name AS "handledByName",

@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigserial,
   boolean,
   check,
   customType,
@@ -1371,6 +1372,8 @@ export const websiteInquiries = crm.table(
     message: text("message"),
     details: jsonb("details").notNull().default({}),
     sourcePage: text("source_page"),
+    /** The ghosttiming.com visit the inquiry came from (crm.website_events.session_id). */
+    sessionId: text("session_id"),
     emailNotifiedAt: timestamp("email_notified_at", { withTimezone: true }),
     handledAt: timestamp("handled_at", { withTimezone: true }),
     handledByUserId: uuid("handled_by_user_id").references(() => users.id, {
@@ -1394,6 +1397,31 @@ export const websiteInquiries = crm.table(
       "website_inquiries_status_check",
       sql`${table.status} IN ('new', 'replied', 'closed', 'spam')`,
     ),
+  ],
+);
+
+/** Anonymous visit stats from ghosttiming.com, written by its /api/ops/pulse route. */
+export const websiteEvents = crm.table(
+  "website_events",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    sessionId: text("session_id").notNull(),
+    siteHost: text("site_host"),
+    eventType: text("event_type").notNull(),
+    eventName: text("event_name").notNull(),
+    path: text("path").notNull(),
+    refPath: text("ref_path"),
+    zone: text("zone"),
+    label: text("label"),
+    country: text("country"),
+    region: text("region"),
+    city: text("city"),
+    metadata: jsonb("metadata"),
+  },
+  (table) => [
+    index("website_events_created_idx").on(table.createdAt),
+    index("website_events_session_idx").on(table.sessionId, table.createdAt),
   ],
 );
 

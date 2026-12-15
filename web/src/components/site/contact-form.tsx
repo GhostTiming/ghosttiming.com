@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { sendPulse, visitId } from "@/lib/analytics/client";
 import styles from "@/app/home.module.css";
 import site from "@/app/site.module.css";
 import {
@@ -73,9 +74,23 @@ export function ContactForm({ initialNeed }: { initialNeed?: string }) {
   const asksAboutRace = ASKS_ABOUT_RACE.includes(need);
   const messageRequired = MESSAGE_REQUIRED.includes(need);
 
+  const formStarted = useRef(false);
+
   useEffect(() => {
     startedAt.current = String(Date.now());
   }, []);
+
+  function onFirstFocus() {
+    if (formStarted.current) return;
+    formStarted.current = true;
+    sendPulse({
+      eventType: "interaction",
+      eventName: "form_start",
+      path: window.location.pathname,
+      label: needLabel(need),
+      metadata: { need },
+    });
+  }
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -114,6 +129,7 @@ export function ContactForm({ initialNeed }: { initialNeed?: string }) {
       },
       website: value("website"),
       formStartedAt: startedAt.current,
+      visitId: visitId(),
       sourcePage: typeof window === "undefined" ? "" : window.location.pathname + window.location.search,
     };
 
@@ -155,6 +171,13 @@ export function ContactForm({ initialNeed }: { initialNeed?: string }) {
         );
         return;
       }
+      sendPulse({
+        eventType: "interaction",
+        eventName: "inquiry_sent",
+        path: window.location.pathname,
+        label: needLabel(need),
+        metadata: { need },
+      });
       setStatus({ tone: "done", name: payload.name.split(" ")[0] ?? payload.name, email: payload.email });
     } catch {
       setStatus({ tone: "error", text: "That didn't go through.", mailto: fallback });
@@ -174,7 +197,7 @@ export function ContactForm({ initialNeed }: { initialNeed?: string }) {
   }
 
   return (
-    <form className={`${styles.form} ${site.inquiryForm}`} onSubmit={onSubmit} noValidate>
+    <form className={`${styles.form} ${site.inquiryForm}`} onSubmit={onSubmit} onFocus={onFirstFocus} noValidate data-ops-zone="Contact form">
       <fieldset className={site.fieldset}>
         <legend>What can I help with?</legend>
         <div className={site.needGrid}>

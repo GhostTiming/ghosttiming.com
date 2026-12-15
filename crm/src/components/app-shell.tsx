@@ -78,7 +78,7 @@ export function AppShell({
               ...(canAccessProspecting ? [{ href: "/prospecting", label: "Prospecting" }] : []),
               ...(canAccessTasks ? [{ href: "/tasks", label: "Tasks" }] : []),
               ...(newInquiries !== null
-                ? [{ href: "/inquiries", label: "Inquiries", badge: newInquiries }]
+                ? [{ href: "/website", label: "Website", badge: newInquiries }]
                 : []),
             ]}
           >
