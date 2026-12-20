@@ -14,8 +14,11 @@ import { put } from "@vercel/blob";
  * 3. Only participant edits and distance switches can be sent (enforced in
  *    runsignup.ts). Deleting or clearing is impossible.
  *
- * RUNSIGNUP_BACKUP_BLOB_TOKEN is the connector store's read-write token. It is
- * separate from BLOB_READ_WRITE_TOKEN, which belongs to this site's own store.
+ * Access to the connector's store comes from either RUNSIGNUP_BACKUP_BLOB_TOKEN
+ * (its read-write token) or RUNSIGNUP_BACKUP_BLOB_STORE_ID, which Vercel creates
+ * when the store is connected to this project; with the store id, Vercel signs
+ * in with the project's built-in OIDC identity. Both are separate from
+ * BLOB_READ_WRITE_TOKEN, which belongs to this site's own store.
  */
 
 export const BACKUP_FORMAT = "runsignup-race-backup/v1";
@@ -28,19 +31,22 @@ export class BackupError extends Error {
   }
 }
 
+export type BackupCredential = { token: string } | { storeId: string };
+
 /**
- * Set by hand, or by connecting the connector's Blob store to this project in
- * Vercel with the prefix RUNSIGNUP_BACKUP_BLOB (which creates
- * RUNSIGNUP_BACKUP_BLOB_READ_WRITE_TOKEN).
+ * A read-write token set by hand wins. Otherwise use the store id that
+ * connecting the connector's Blob store (prefix RUNSIGNUP_BACKUP_BLOB) creates.
  */
-function token(): string | null {
-  return (
-    (process.env.RUNSIGNUP_BACKUP_BLOB_TOKEN || process.env.RUNSIGNUP_BACKUP_BLOB_READ_WRITE_TOKEN || "").trim() || null
-  );
+function credential(): BackupCredential | null {
+  const t = (process.env.RUNSIGNUP_BACKUP_BLOB_TOKEN || process.env.RUNSIGNUP_BACKUP_BLOB_READ_WRITE_TOKEN || "").trim();
+  if (t) return { token: t };
+  const storeId = (process.env.RUNSIGNUP_BACKUP_BLOB_STORE_ID || "").trim();
+  if (storeId) return { storeId };
+  return null;
 }
 
 export function backupsConfigured(): boolean {
-  return Boolean(token());
+  return Boolean(credential());
 }
 
 function localStamp(tz: string): { date: string; time: string } {
@@ -119,9 +125,9 @@ export type RaceSnapshot = {
 
 export type Backup = { file: string; csv: string; participants_backed_up: number };
 
-type Putter = (pathname: string, body: Buffer | string, contentType: string, token: string) => Promise<unknown>;
-let putter: Putter = (pathname, body, contentType, t) =>
-  put(pathname, body, { access: "private", addRandomSuffix: false, contentType, token: t });
+type Putter = (pathname: string, body: Buffer | string, contentType: string, cred: BackupCredential) => Promise<unknown>;
+let putter: Putter = (pathname, body, contentType, cred) =>
+  put(pathname, body, { access: "private", addRandomSuffix: false, contentType, ...cred });
 
 /** Tests only: replace the Blob upload. */
 export function setBackupPutterForTests(fn: Putter) {
@@ -129,14 +135,14 @@ export function setBackupPutterForTests(fn: Putter) {
 }
 
 async function putPrivate(pathname: string, body: Buffer | string, contentType: string) {
-  const t = token();
-  if (!t) throw new Error("backup storage is not configured (RUNSIGNUP_BACKUP_BLOB_TOKEN)");
-  await putter(pathname, body, contentType, t);
+  const cred = credential();
+  if (!cred) throw new Error("backup storage is not configured (RUNSIGNUP_BACKUP_BLOB_STORE_ID or RUNSIGNUP_BACKUP_BLOB_TOKEN)");
+  await putter(pathname, body, contentType, cred);
 }
 
 /** Save the full participant list. Throws BackupError if anything goes wrong. */
 export async function saveBackup(snap: RaceSnapshot, summary: string): Promise<Backup> {
-  if (!token()) throw new BackupError("backup storage is not configured on the website");
+  if (!credential()) throw new BackupError("backup storage is not configured on the website");
   const { date, time } = localStamp(snap.race.timezone || "America/New_York");
   const base = `backups/race-${snap.race.race_id}/${date}/${time}_${TOOL}_${randomBytes(3).toString("hex")}`;
   const doc = {
