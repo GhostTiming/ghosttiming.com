@@ -5,7 +5,7 @@ import nodemailer from "nodemailer";
  *
  * - Reviewer alerts go to RESULTS_UPDATES_NOTIFY_EMAIL. Nothing is sent if it is unset.
  * - Runner confirmation links go to the email on the runner's registration,
- *   only for races where runner updates are switched on.
+ *   only after the bib or name matched exactly one registration.
  */
 
 function transport() {
@@ -25,6 +25,11 @@ export function siteUrl(): string {
   return (process.env.NEXT_PUBLIC_APP_URL || "https://ghosttiming.com").replace(/\/+$/, "");
 }
 
+/** The review page lives in the CRM (Michelle's normal sign-in). */
+export function reviewUrl(): string {
+  return `${(process.env.CRM_URL || "https://crm.ghosttiming.com").replace(/\/+$/, "")}/results-updates`;
+}
+
 export function reviewerEmailConfigured(): boolean {
   return Boolean(process.env.RESULTS_UPDATES_NOTIFY_EMAIL && transport());
 }
@@ -42,7 +47,7 @@ export async function notifyReviewer(subject: string, lines: string[]): Promise<
       from: t.from,
       to,
       subject,
-      text: [...lines, "", `Review: ${siteUrl()}/admin/updates`].join("\n"),
+      text: [...lines, "", `Review: ${reviewUrl()}`].join("\n"),
     });
     return true;
   } catch (err) {

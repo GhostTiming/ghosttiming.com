@@ -1,9 +1,9 @@
-import { and, eq, gt, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte, or } from "drizzle-orm";
 import { db } from "@/db";
-import { updateRaces, updateRequests } from "@/db/schema";
+import { updateRequests } from "@/db/schema";
 import { notifyReviewer } from "./notify";
-import { getResultRows, type ResultRow } from "./runsignup";
-import type { RequestedChanges } from "./types";
+import { getPostedResults } from "./runsignup";
+import type { RequestedChanges, ResultRow } from "./types";
 
 /**
  * After a change is written to RunSignup, RaceDay Scoring picks it up on its
@@ -18,11 +18,25 @@ import type { RequestedChanges } from "./types";
  * - the person is not in posted results yet (before the race, or not finished)
  *   → keep waiting quietly, up to 14 days.
  *
+ * Checks back off so a change that never shows doesn't mean a RunSignup call
+ * every minute for two weeks: every minute until the 5-minute alert, then
+ * 10, 20, 40 minutes... up to every 6 hours. Someone not in the results yet
+ * is checked every 15 minutes.
+ *
  * Runs from the /api/cron/results-updates-verify cron.
  */
 
 const ALERT_AFTER_MS = 5 * 60 * 1000;
 const GIVE_UP_AFTER_MS = 14 * 24 * 60 * 60 * 1000;
+const NOT_IN_RESULTS_RECHECK_MS = 15 * 60 * 1000;
+const MAX_RECHECK_MS = 6 * 60 * 60 * 1000;
+
+/** When to look again for a change that is in the results but still shows the old values. */
+export function nextCheckAfter(appliedAt: Date, now: Date, alerted: boolean): Date {
+  const elapsed = Math.max(0, now.getTime() - appliedAt.getTime());
+  if (!alerted) return new Date(now.getTime() + 60_000);
+  return new Date(now.getTime() + Math.min(MAX_RECHECK_MS, Math.max(10 * 60_000, elapsed)));
+}
 
 type Before = { bib?: string; first_name?: string; last_name?: string; event_name?: string | null };
 
@@ -48,76 +62,92 @@ function describe(c: RequestedChanges): string {
   return parts.join(", ");
 }
 
-export async function verifyAppliedChanges(now = new Date()): Promise<{ checked: number; reflected: number; alerted: number; remaining: number }> {
+export async function verifyAppliedChanges(
+  now = new Date(),
+): Promise<{ checked: number; reflected: number; alerted: number; remaining: number; nextDue: Date | null }> {
   const pending = await db
-    .select({ request: updateRequests, race: updateRaces })
+    .select()
     .from(updateRequests)
-    .innerJoin(updateRaces, eq(updateRequests.raceId, updateRaces.id))
     .where(
       and(
         eq(updateRequests.status, "applied"),
         inArray(updateRequests.verifyStatus, ["waiting", "alerted"]),
-        gt(updateRequests.appliedAt, new Date(now.getTime() - GIVE_UP_AFTER_MS - 60_000)),
+        or(isNull(updateRequests.verifyNextAt), lte(updateRequests.verifyNextAt, now)),
       ),
     )
+    .orderBy(asc(updateRequests.verifyNextAt))
     .limit(100);
 
   // One results read per distance, however many requests are waiting on it.
-  const cache = new Map<string, Promise<{ posted: boolean; rows: ResultRow[] }>>();
-  const results = (raceId: string, eventId: string) => {
+  const cache = new Map<string, Promise<ResultRow[]>>();
+  const results = (raceId: string, eventId: string, bib: string) => {
     const key = `${raceId}:${eventId}`;
-    if (!cache.has(key)) cache.set(key, getResultRows(raceId, eventId));
-    return cache.get(key)!;
+    if (!cache.has(key)) {
+      cache.set(
+        key,
+        getPostedResults(raceId, eventId).then((sets) => sets.flatMap((s) => s.rows)),
+      );
+    }
+    return cache.get(key)!.then((rows) => rows.find((row) => row.bib === bib));
   };
 
   let reflected = 0;
   let alerted = 0;
-  let remaining = 0;
-  for (const { request: r, race } of pending) {
+  for (const r of pending) {
     const changes = (r.finalChanges ?? r.requested) as RequestedChanges;
     const before = (r.before ?? {}) as Before;
     const eventId = changes.event_id ?? r.providerEventId;
     const appliedAt = r.appliedAt ?? r.createdAt;
-    if (!eventId || !before.bib) {
-      await db.update(updateRequests).set({ verifyStatus: "gave_up", verifyCheckedAt: now }).where(eq(updateRequests.id, r.id));
+    const age = now.getTime() - appliedAt.getTime();
+    const save = (set: Partial<typeof updateRequests.$inferInsert>) =>
+      db.update(updateRequests).set({ verifyCheckedAt: now, ...set }).where(eq(updateRequests.id, r.id));
+
+    if (!eventId || !before.bib || age > GIVE_UP_AFTER_MS) {
+      await save({ verifyStatus: "gave_up", verifyNextAt: null });
       continue;
     }
 
     let missing: string[] | null;
     try {
-      const { rows } = await results(race.providerRaceId, eventId);
-      missing = missingFields(changes, rows.find((row) => row.bib === before.bib));
+      missing = missingFields(changes, await results(r.providerRaceId, eventId, before.bib));
     } catch (err) {
       console.error("[results-updates] verify read failed", err instanceof Error ? err.message : err);
-      remaining += 1;
+      await save({ verifyNextAt: new Date(now.getTime() + 5 * 60_000) });
       continue;
     }
 
     const who = `Bib ${before.bib}${before.first_name ? ` (${before.first_name} ${before.last_name ?? ""})` : ""}`.trim();
-    const set: Partial<typeof updateRequests.$inferInsert> = { verifyCheckedAt: now };
 
     if (missing && missing.length === 0) {
-      set.verifyStatus = "reflected";
-      set.verifiedAt = now;
       reflected += 1;
-      await notifyReviewer(`Results updated: ${race.name}`, [
+      await save({ verifyStatus: "reflected", verifiedAt: now, verifyNextAt: null });
+      await notifyReviewer(`Results updated: ${r.raceName}`, [
         `${who}: ${describe(changes)}`,
-        `Requested by ${r.source === "crew" ? `crew${r.submittedBy ? ` (${r.submittedBy})` : ""}` : "the runner"}, ${r.decidedBy === "auto" ? "approved automatically" : "approved by you"}.`,
+        `Requested by ${r.source === "crew" ? `crew${r.submittedBy ? ` (${r.submittedBy})` : ""}` : "the runner"}, ${r.decidedBy === "auto" ? "approved automatically" : `approved by ${r.decidedBy ?? "you"}`}.`,
         "This change now shows in the posted results.",
       ]);
-    } else if (missing && r.verifyStatus === "waiting" && now.getTime() - appliedAt.getTime() >= ALERT_AFTER_MS) {
-      set.verifyStatus = "alerted";
+    } else if (!missing) {
+      // Not in posted results yet (before the race, or hasn't finished).
+      await save({ verifyNextAt: new Date(now.getTime() + NOT_IN_RESULTS_RECHECK_MS) });
+    } else if (r.verifyStatus === "waiting" && age >= ALERT_AFTER_MS) {
       alerted += 1;
-      await notifyReviewer(`Results not updated yet: ${race.name}`, [
+      await save({ verifyStatus: "alerted", verifyNextAt: nextCheckAfter(appliedAt, now, true) });
+      await notifyReviewer(`Results not updated yet: ${r.raceName}`, [
         `${who}: ${describe(changes)}`,
-        `This was written to RunSignup ${Math.round((now.getTime() - appliedAt.getTime()) / 60000)} minutes ago, but the posted results still show the old ${missing.join(", ")}.`,
+        `This was written to RunSignup ${Math.round(age / 60000)} minutes ago, but the posted results still show the old ${missing.join(", ")}.`,
         "RaceDay Scoring may not be running for this race. Re-sync and repost when you can.",
       ]);
-    } else if (!missing && now.getTime() - appliedAt.getTime() > GIVE_UP_AFTER_MS) {
-      set.verifyStatus = "gave_up";
+    } else {
+      await save({ verifyNextAt: nextCheckAfter(appliedAt, now, r.verifyStatus === "alerted") });
     }
-    if (set.verifyStatus !== "reflected" && set.verifyStatus !== "gave_up") remaining += 1;
-    await db.update(updateRequests).set(set).where(eq(updateRequests.id, r.id));
   }
-  return { checked: pending.length, reflected, alerted, remaining };
+
+  const next = await db
+    .select({ at: updateRequests.verifyNextAt })
+    .from(updateRequests)
+    .where(and(eq(updateRequests.status, "applied"), inArray(updateRequests.verifyStatus, ["waiting", "alerted"])))
+    .orderBy(asc(updateRequests.verifyNextAt))
+    .limit(1);
+  const remaining = next.length;
+  return { checked: pending.length, reflected, alerted, remaining, nextDue: next[0] ? (next[0].at ?? now) : null };
 }

@@ -40,38 +40,63 @@ viewer that mirrors workspace layout/state.
 
 Crews and runners send participant fixes (age, name, gender, distance, division)
 instead of texting the timer. One engine (`src/lib/results-updates/engine.ts`)
-handles every source:
+handles every source. Michelle reviews in the CRM (`crm.ghosttiming.com/results-updates`,
+her normal sign-in); this site has no review page and no extra password.
+
+- **Races come from the CRM** (`races.ts`). Every race with a live booking
+  (not archived, not Closed Lost, not Awaiting Decision) takes updates from 3 days
+  before race day to 30 days after. Nothing is entered here. The RunSignup race id
+  comes from the booking's event or its catalog listing. The only per-race setting is
+  a pause switch (`update_race_settings`), set from the CRM.
+- **Award categories are read, not configured** (`awards.ts`, pure). RaceDay Scoring
+  posts each finisher's place in every division; those divisions are the award
+  categories. How many places win comes from the booking's Race scoring in the CRM
+  when it has it, otherwise 3. Results posted without divisions fall back to the CRM's
+  age groups and awards. If neither exists, a finisher's age or gender change is reviewed.
+
+Flow:
 
 1. Find the participant in RunSignup by bib, or exact first + last name. Nothing
    about the participant is ever shown back to the person submitting.
 2. Runners only: a confirmation link goes to the email on the registration; nothing
-   happens until they press Confirm on that page.
-3. Award check (`awards.ts`, pure): work out every award slot for that distance from
-   the posted results and the race's award settings, apply the change on paper, and
-   compare. Distance and division changes always go to review. Name changes never do.
-   Before results are posted, age goes through and gender goes to review.
+   happens until they press Confirm on that page. A registration gets at most 3 such
+   emails a day. Runners can ask from race day on.
+3. Award check. Distance and division changes always go to review. Name changes never
+   do. Age or gender goes to review only when the person has a posted result and the
+   change would take them out of a winning place or put them into one.
 4. No award change: approved automatically and written to RunSignup (when
    `RESULTS_UPDATES_RSU_WRITE=on`). RaceDay Scoring picks it up on its own refresh.
-   Award change: Michelle is emailed and decides on `/admin/updates`.
+   Award change: Michelle is emailed and decides in the CRM. The CRM records the
+   decision in `update_actions` and calls `POST /api/updates/actions/run`; the cron
+   runs anything that call missed.
    Every write follows the RunSignup race-day connector's rules (`safeguards.ts`): a full
-   participant backup is saved first to the connector's own Blob store, in its format, so
-   its `list_backups` / `lookup_in_backup` see it (no backup, no write); only participant
-   edits and distance switches are allowed in code; the registration is read back to
-   confirm each field; and a change-log entry is saved beside the backup.
-5. After a write, `/api/cron/results-updates-verify` (every minute, skips the database
-   unless something is pending, plus an hourly check) looks for the change in the posted
-   results: confirmation email once it shows, an alert if it still isn't there
-   5 minutes after the write (scoring computer off, race over).
+   participant backup is saved first to the connector's own Blob store, in its format
+   (no backup, no write); only participant edits and distance switches are allowed in
+   code; the registration is read back to confirm each field; and a change-log entry is
+   saved beside the backup. An age fix moves the birth year when the registration has a
+   date of birth, because RunSignup works age out from it.
+   Each status change is one conditional UPDATE (`approved → applying → applied`), so
+   a double click or a retry can't write twice.
+5. After a write, `/api/cron/results-updates-verify` (every minute, but it only touches
+   the database when something is due) looks for the change in the posted results:
+   confirmation email once it shows, an alert if it still isn't there 5 minutes after
+   the write. Checks then back off (10, 20, 40 minutes... up to 6 hours, 14 days at most).
 
-Pages: `/crew/updates` (crew password), `/results/update/<code>` (public, per race,
-off until switched on), `/admin/updates` (`RESULTS_ADMIN_PASSWORD`). Tables:
-`update_races`, `update_requests` (`drizzle/0002_results_updates.sql`).
+RunSignup calls share the account-wide limit of two at once through
+`pipeline.rsu_api_request_slots`, like the race-day connector.
 
-Race Roster races are not supported: its API does not allow participant edits.
+Pages: `/crew/updates` (crew password), `/results/update/<RunSignup race id>` (public,
+open from race day for booked races). Tables: `update_requests`, `update_actions`,
+`update_race_settings` (`drizzle/0003_results_updates_crm.sql`).
+
+Race Roster races show in the CRM list as not supported: its API does not allow
+participant edits.
+
+Tests: `npm test` (award inference, result parsing, the write path with a fake RunSignup).
 
 Built so later pieces can slot in without changing the engine: a "questions about your
-results" button on getrunvibes.com links to `/results/update/<code>`; a crew console,
-request feed or volunteer logins would call `submitUpdate()` with their own `source`.
+results" button on getrunvibes.com links to `/results/update/<RunSignup race id>`; a crew
+console, request feed or volunteer logins would call `submitUpdate()` with their own `source`.
 
 ## Prerequisites
 

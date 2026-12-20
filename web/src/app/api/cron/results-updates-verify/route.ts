@@ -1,12 +1,20 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { clearVerifyPending, verifyMaybePending } from "@/lib/results-updates/pending-flag";
+import { failStuckApplies, hasOpenWork, runQueuedActions } from "@/lib/results-updates/engine";
+import { setNextWorkDue, workMaybeDue } from "@/lib/results-updates/pending-flag";
 import { verifyAppliedChanges } from "@/lib/results-updates/verify";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const maxDuration = 120;
 
-/** Every minute: check that changes written to RunSignup show in posted results. */
+/**
+ * Every minute, but it only touches the database when something is due (or
+ * every ten minutes as a safety net):
+ * 1. run decisions the CRM queued but could not hand over,
+ * 2. flag writes that never finished,
+ * 3. check that changes written to RunSignup show in posted results.
+ */
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
   if (process.env.NODE_ENV === "production" && !secret) {
@@ -16,10 +24,15 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   if (!process.env.RUNSIGNUP_API_KEY) return NextResponse.json({ ok: true, skipped: "RunSignup not connected" });
-  // Skip the database unless something is waiting, except once an hour.
-  const hourly = new Date().getUTCMinutes() === 0;
-  if (!hourly && !(await verifyMaybePending())) return NextResponse.json({ ok: true, skipped: "nothing pending" });
-  const result = await verifyAppliedChanges();
-  if (result.remaining === 0) await clearVerifyPending();
-  return NextResponse.json({ ok: true, ...result });
+  const now = new Date();
+  const safetyNet = now.getUTCMinutes() % 10 === 0;
+  if (!safetyNet && !(await workMaybeDue(now))) return NextResponse.json({ ok: true, skipped: "nothing due" });
+
+  const actions = await runQueuedActions(now);
+  const stuck = await failStuckApplies(now);
+  const verify = await verifyAppliedChanges(now);
+  // Look again in a minute while a decision or a write is still in flight.
+  const next = (await hasOpenWork()) ? new Date(now.getTime() + 60_000) : verify.nextDue;
+  await setNextWorkDue(next);
+  return NextResponse.json({ ok: true, actions, stuck, ...verify });
 }

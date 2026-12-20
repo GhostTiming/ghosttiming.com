@@ -14,7 +14,7 @@ import {
   type Outcome,
 } from "./fields";
 
-type Race = { id: string; name: string };
+type Race = { id: string; name: string; day?: string };
 type Ev = { event_id: string; name: string };
 
 const NAME_KEY = "gt-crew-name";
@@ -100,7 +100,7 @@ export function CrewUpdateForm() {
               <option value="">{races === null ? "Loading…" : races.length ? "Pick a race" : "No races open"}</option>
               {(races ?? []).map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.name}
+                  {r.day ? `${r.name} (${r.day})` : r.name}
                 </option>
               ))}
             </select>

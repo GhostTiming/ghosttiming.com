@@ -10,7 +10,6 @@ const crewOnly = [
   "/crew/:path*",
   "/live/:path*",
   "/e/:path*",
-  "/admin/:path*",
   "/results/update/:path*",
 ];
 
