@@ -15,6 +15,13 @@
       "when": 1776619200000,
       "tag": "0001_race_day_cleanup",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797811200000,
+      "tag": "0002_results_updates",
+      "breakpoints": true
     }
   ]
 }
