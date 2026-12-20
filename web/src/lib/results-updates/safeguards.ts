@@ -28,8 +28,15 @@ export class BackupError extends Error {
   }
 }
 
+/**
+ * Set by hand, or by connecting the connector's Blob store to this project in
+ * Vercel with the prefix RUNSIGNUP_BACKUP_BLOB (which creates
+ * RUNSIGNUP_BACKUP_BLOB_READ_WRITE_TOKEN).
+ */
 function token(): string | null {
-  return (process.env.RUNSIGNUP_BACKUP_BLOB_TOKEN || "").trim() || null;
+  return (
+    (process.env.RUNSIGNUP_BACKUP_BLOB_TOKEN || process.env.RUNSIGNUP_BACKUP_BLOB_READ_WRITE_TOKEN || "").trim() || null
+  );
 }
 
 export function backupsConfigured(): boolean {
