@@ -8,8 +8,14 @@ BEGIN
   END IF;
 END $$;
 
-DROP TABLE IF EXISTS "update_requests";
-DROP TABLE IF EXISTS "update_races";
+-- update_races only exists in the first version, so this is safe to run twice.
+DO $$
+BEGIN
+  IF to_regclass('public.update_races') IS NOT NULL THEN
+    DROP TABLE IF EXISTS "update_requests";
+    DROP TABLE "update_races";
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS "update_race_settings" (
 	"occurrence_id" uuid PRIMARY KEY NOT NULL,

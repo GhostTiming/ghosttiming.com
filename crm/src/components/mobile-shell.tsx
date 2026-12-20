@@ -5,6 +5,7 @@ import {
   BriefcaseBusiness,
   Building2,
   CalendarDays,
+  ClipboardCheck,
   ClipboardList,
   Contact,
   Globe,
@@ -44,6 +45,7 @@ export function MobileShell({
   canAccessGoogle,
   canAccessAdminConsole,
   newInquiries,
+  updatesNeedingYou,
   search,
 }: {
   userName: string;
@@ -54,6 +56,7 @@ export function MobileShell({
   canAccessGoogle: boolean;
   canAccessAdminConsole: boolean;
   newInquiries: number | null;
+  updatesNeedingYou: number | null;
   search: ReactNode;
 }) {
   const pathname = usePathname();
@@ -88,6 +91,15 @@ export function MobileShell({
             href: "/website",
             label: newInquiries ? `Website (${newInquiries} new)` : "Website",
             icon: Globe,
+          },
+        ]
+      : []),
+    ...(updatesNeedingYou !== null
+      ? [
+          {
+            href: "/results-updates",
+            label: updatesNeedingYou ? `Results updates (${updatesNeedingYou} need you)` : "Results updates",
+            icon: ClipboardCheck,
           },
         ]
       : []),

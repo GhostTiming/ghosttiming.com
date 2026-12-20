@@ -1,0 +1,369 @@
+import Link from "next/link";
+import { decideUpdateAction, setRacePausedAction } from "@/app/results-update-actions";
+import { FilterChipNav } from "@/components/filter-chip-nav";
+import { PageHeader } from "@/components/page-header";
+import { PendingSubmitButton } from "@/components/pending-submit-button";
+import { getPool } from "@/db";
+import { requireAdminConsole } from "@/lib/auth/server";
+import {
+  actionsForStatus,
+  awardSourceLabel,
+  countUpdatesByTab,
+  crewUpdateUrl,
+  describeUpdate,
+  listUpdateRaces,
+  listUpdateRequests,
+  parseUpdateTab,
+  raceUpdateState,
+  runnerUpdateUrl,
+  updateStatusLabels,
+  updateTabLabels,
+  verifyLabels,
+  type UpdateRaceRow,
+  type UpdateRequestRow,
+  type UpdateTab,
+} from "@/lib/crm/results-updates";
+
+export const metadata = { title: "Results updates" };
+
+const WHEN = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: "America/New_York",
+});
+
+const RACE_DAY = new Intl.DateTimeFormat("en-US", {
+  weekday: "short",
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+function formatWhen(value: string | null) {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf()) ? value : WHEN.format(date);
+}
+
+function formatRaceDay(value: string | null) {
+  if (!value) return "No date";
+  const date = new Date(`${value.slice(0, 10)}T00:00:00Z`);
+  return Number.isNaN(date.valueOf()) ? value : RACE_DAY.format(date);
+}
+
+const STATUS_BADGE: Record<string, string> = {
+  needs_review: "bg-amber-50 text-amber-800",
+  apply_failed: "bg-red-50 text-red-700",
+  approved: "bg-amber-50 text-amber-800",
+  awaiting_email: "bg-slate-100 text-slate-700",
+  applying: "bg-slate-100 text-slate-700",
+  applied: "bg-emerald-50 text-emerald-800",
+  rejected: "bg-slate-100 text-slate-500",
+};
+
+const BUTTON = "rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-800 hover:bg-slate-50";
+const PRIMARY = "rounded-lg bg-slate-950 px-3 py-1.5 text-sm font-semibold text-white hover:bg-slate-800";
+const INPUT = "mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm";
+
+const SOURCE_LABEL: Record<string, string> = { crew: "Crew", runner: "Runner" };
+
+function tabHref(tab: UpdateTab) {
+  return tab === "needs_you" ? "/results-updates" : `/results-updates?show=${tab}`;
+}
+
+function DecisionButton({
+  id,
+  tab,
+  decision,
+  label,
+  primary,
+}: {
+  id: string;
+  tab: UpdateTab;
+  decision: string;
+  label: string;
+  primary?: boolean;
+}) {
+  return (
+    <form action={decideUpdateAction}>
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="tab" value={tab} />
+      <input type="hidden" name="decision" value={decision} />
+      <PendingSubmitButton className={primary ? PRIMARY : BUTTON} pendingLabel="Working…" savedLabel={label}>
+        {label}
+      </PendingSubmitButton>
+    </form>
+  );
+}
+
+function RequestCard({ request, tab }: { request: UpdateRequestRow; tab: UpdateTab }) {
+  const changes = request.finalChanges ?? request.requested ?? {};
+  const lines = describeUpdate(changes, request.before);
+  const actions = actionsForStatus(request.status);
+  const impact = request.impact;
+  const who = [request.before?.first_name, request.before?.last_name].filter(Boolean).join(" ");
+  const canApprove = actions.includes("approve");
+  const manual = request.applyResult?.manual ?? [];
+
+  return (
+    <article className="rounded-2xl border border-slate-200 bg-white p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-lg font-semibold text-slate-950">
+              {request.before?.bib ? `Bib ${request.before.bib}` : "No bib"}
+              {who ? ` · ${who}` : ""}
+            </h2>
+            <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_BADGE[request.status] ?? STATUS_BADGE.applying}`}>
+              {updateStatusLabels[request.status] ?? request.status}
+            </span>
+          </div>
+          <p className="text-sm text-slate-600">
+            {request.bookingId ? (
+              <Link href={`/bookings/${request.bookingId}`} className="font-medium text-brand-700 hover:underline">
+                {request.raceName}
+              </Link>
+            ) : (
+              request.raceName
+            )}
+            {request.before?.event_name ? ` · ${request.before.event_name}` : ""}
+          </p>
+        </div>
+        <p className="text-xs text-slate-500">
+          {SOURCE_LABEL[request.source] ?? request.source}
+          {request.submittedBy ? ` (${request.submittedBy})` : ""} · {formatWhen(request.createdAt)}
+        </p>
+      </div>
+
+      <ul className="mt-4 space-y-1 rounded-xl bg-slate-50 p-4 text-[15px] font-medium text-slate-900">
+        {lines.length ? lines.map((line) => <li key={line}>{line}</li>) : <li>No change details were recorded.</li>}
+      </ul>
+
+      {request.note ? <p className="mt-3 whitespace-pre-line text-sm text-slate-700">Note from sender: {request.note}</p> : null}
+
+      {impact?.reasons?.length ? (
+        <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+          <p className="font-semibold">Why this needs you</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">
+            {impact.reasons.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {impact?.categories?.length ? (
+        <details className="mt-3 text-sm text-slate-600">
+          <summary className="cursor-pointer font-medium text-slate-700">
+            {awardSourceLabel(impact.award_source) || "Award categories"} ({impact.categories.length})
+          </summary>
+          <p className="mt-1">{impact.categories.join(", ")}</p>
+        </details>
+      ) : impact && impact.award_source === "none" ? (
+        <p className="mt-3 text-sm text-slate-600">No award categories were found for this race yet, so nothing was assumed.</p>
+      ) : null}
+
+      {request.status === "apply_failed" && request.applyResult?.message ? (
+        <p className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{request.applyResult.message}</p>
+      ) : null}
+
+      {manual.length ? (
+        <div className="mt-3 rounded-xl border border-slate-200 p-4 text-sm text-slate-800">
+          <p className="font-semibold">Enter by hand</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">
+            {manual.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {request.status === "applied" && request.verifyStatus ? (
+        <p className="mt-3 text-sm text-slate-600">{verifyLabels[request.verifyStatus] ?? request.verifyStatus}</p>
+      ) : null}
+
+      {request.reviewerNote ? <p className="mt-3 text-sm text-slate-600">Your note: {request.reviewerNote}</p> : null}
+
+      {canApprove ? (
+        <form action={decideUpdateAction} className="mt-4 border-t border-slate-100 pt-4">
+          <input type="hidden" name="id" value={request.id} />
+          <input type="hidden" name="tab" value={tab} />
+          <div className="grid gap-3 sm:grid-cols-4">
+            {request.requested.first_name !== undefined ? (
+              <label className="text-xs text-slate-500">
+                First name
+                <input name="first_name" defaultValue={request.requested.first_name} maxLength={60} className={INPUT} />
+              </label>
+            ) : null}
+            {request.requested.last_name !== undefined ? (
+              <label className="text-xs text-slate-500">
+                Last name
+                <input name="last_name" defaultValue={request.requested.last_name} maxLength={60} className={INPUT} />
+              </label>
+            ) : null}
+            {request.requested.age !== undefined ? (
+              <label className="text-xs text-slate-500">
+                Age
+                <input name="age" type="number" min={1} max={110} defaultValue={request.requested.age} className={INPUT} />
+              </label>
+            ) : null}
+            {request.requested.gender !== undefined ? (
+              <label className="text-xs text-slate-500">
+                Gender
+                <select name="gender" defaultValue={request.requested.gender} className={INPUT}>
+                  <option value="M">M</option>
+                  <option value="F">F</option>
+                  <option value="X">X</option>
+                </select>
+              </label>
+            ) : null}
+          </div>
+          <label className="mt-3 block text-xs text-slate-500">
+            Note (optional)
+            <input name="note" maxLength={500} className={INPUT} placeholder="Why you approved or rejected this" />
+          </label>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button type="submit" name="decision" value="approve" className={PRIMARY}>
+              Approve
+            </button>
+            <button type="submit" name="decision" value="reject" className={BUTTON}>
+              Reject
+            </button>
+            <span className="text-xs text-slate-500">
+              Approving backs up the registration, then writes the change to RunSignup. You can correct the values first.
+            </span>
+          </div>
+        </form>
+      ) : actions.length ? (
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+          {actions.includes("retry_apply") ? (
+            <DecisionButton id={request.id} tab={tab} decision="retry_apply" label="Try again" primary />
+          ) : null}
+          {actions.includes("mark_applied") ? (
+            <DecisionButton id={request.id} tab={tab} decision="mark_applied" label="I entered it by hand" />
+          ) : null}
+        </div>
+      ) : request.decidedAt ? (
+        <p className="mt-4 border-t border-slate-100 pt-3 text-xs text-slate-500">
+          {request.decidedBy === "auto" ? "Applied automatically (no award affected)" : `Decided by ${request.decidedBy ?? "you"}`} ·{" "}
+          {formatWhen(request.decidedAt)}
+        </p>
+      ) : null}
+    </article>
+  );
+}
+
+function RaceRow({ race }: { race: UpdateRaceRow }) {
+  const state = raceUpdateState(race);
+  const switchable = race.provider === "runsignup" && Boolean(race.providerRaceId);
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+      <div className="min-w-0">
+        <Link href={`/bookings/${race.bookingId}`} className="font-semibold text-slate-950 hover:underline">
+          {race.name}
+        </Link>
+        <p className="text-sm text-slate-600">
+          {formatRaceDay(race.raceDate)} · {race.stage}
+          {race.requests ? ` · ${race.requests} update${race.requests === 1 ? "" : "s"}` : ""}
+        </p>
+        <p className={`text-sm ${state.open ? "text-emerald-700" : "text-slate-500"}`}>{state.label}</p>
+        {state.open && race.providerRaceId ? (
+          <p className="mt-1 break-all text-xs text-slate-500">
+            Runner link:{" "}
+            <a href={runnerUpdateUrl(race.providerRaceId)} className="text-brand-700 hover:underline">
+              {runnerUpdateUrl(race.providerRaceId)}
+            </a>
+          </p>
+        ) : null}
+      </div>
+      {switchable ? (
+        <form action={setRacePausedAction}>
+          <input type="hidden" name="occurrence_id" value={race.occurrenceId} />
+          <input type="hidden" name="paused" value={race.paused ? "false" : "true"} />
+          <PendingSubmitButton className={BUTTON} pendingLabel="Saving…">
+            {race.paused ? "Turn back on" : "Pause"}
+          </PendingSubmitButton>
+        </form>
+      ) : null}
+    </li>
+  );
+}
+
+const EMPTY: Record<Exclude<UpdateTab, "races">, string> = {
+  needs_you: "Nothing needs you. Fixes that don't touch an award are applied automatically.",
+  by_hand: "Nothing to enter by hand.",
+  waiting: "No runner requests are waiting on an email confirmation.",
+  history: "No updates yet.",
+};
+
+export default async function ResultsUpdatesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ show?: string; notice?: string }>;
+}) {
+  await requireAdminConsole();
+  const params = await searchParams;
+  const tab = parseUpdateTab(params.show);
+  const notice = typeof params.notice === "string" ? params.notice.slice(0, 300) : "";
+  const pool = getPool();
+  const [counts, requests, races] = await Promise.all([
+    countUpdatesByTab(pool),
+    tab === "races" ? Promise.resolve([] as UpdateRequestRow[]) : listUpdateRequests(pool, tab),
+    tab === "races" ? listUpdateRaces(pool) : Promise.resolve([] as UpdateRaceRow[]),
+  ]);
+
+  const options = (["needs_you", "by_hand", "waiting", "history", "races"] as const).map((value) => ({
+    value,
+    label: value === "races" || value === "history" ? updateTabLabels[value] : `${updateTabLabels[value]} (${counts[value]})`,
+    href: tabHref(value),
+  }));
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Results updates"
+        description="Fixes sent by crews and runners. Anything that could change an award waits here for your OK."
+        actions={
+          <a href={crewUpdateUrl()} className={BUTTON}>
+            Open the crew form
+          </a>
+        }
+      />
+      <FilterChipNav options={options} value={tab} ariaLabel="Show updates" />
+      {notice ? (
+        <p role="status" className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-900">
+          {notice}
+        </p>
+      ) : null}
+
+      {tab === "races" ? (
+        <section className="space-y-3">
+          <p className="text-sm text-slate-600">
+            Every booking in the CRM is listed here by itself, from 3 days before race day until 30 days after. Nothing to set up.
+            Award categories are read from the posted results; before results are posted, the booking&apos;s scoring setup is used.
+          </p>
+          {races.length === 0 ? (
+            <p className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-slate-500">
+              No bookings are in their update window right now.
+            </p>
+          ) : (
+            <ul className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
+              {races.map((race) => (
+                <RaceRow key={race.occurrenceId} race={race} />
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : requests.length === 0 ? (
+        <p className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-slate-500">{EMPTY[tab]}</p>
+      ) : (
+        <div className="space-y-4">
+          {requests.map((request) => (
+            <RequestCard key={request.id} request={request} tab={tab} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
