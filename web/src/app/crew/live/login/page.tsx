@@ -24,7 +24,9 @@ export default function CrewLiveLoginPage() {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(body.error || "Wrong password.");
       }
-      router.replace("/crew/live");
+      // Only crew pages may be the return address.
+      const next = new URLSearchParams(window.location.search).get("next") || "";
+      router.replace(/^\/crew\/[a-z/-]*$/.test(next) ? next : "/crew/live");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not sign in.");
     } finally {

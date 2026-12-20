@@ -36,6 +36,43 @@ viewer that mirrors workspace layout/state.
 - DB schema:
   - Event metadata, raw reads, MAC+port aggregates, timer workspace payloads.
 
+## Results updates (crew and runner fixes)
+
+Crews and runners send participant fixes (age, name, gender, distance, division)
+instead of texting the timer. One engine (`src/lib/results-updates/engine.ts`)
+handles every source:
+
+1. Find the participant in RunSignup by bib, or exact first + last name. Nothing
+   about the participant is ever shown back to the person submitting.
+2. Runners only: a confirmation link goes to the email on the registration; nothing
+   happens until they press Confirm on that page.
+3. Award check (`awards.ts`, pure): work out every award slot for that distance from
+   the posted results and the race's award settings, apply the change on paper, and
+   compare. Distance and division changes always go to review. Name changes never do.
+   Before results are posted, age goes through and gender goes to review.
+4. No award change: approved automatically and written to RunSignup (when
+   `RESULTS_UPDATES_RSU_WRITE=on`). RaceDay Scoring picks it up on its own refresh.
+   Award change: Michelle is emailed and decides on `/admin/updates`.
+   Every write follows the RunSignup race-day connector's rules (`safeguards.ts`): a full
+   participant backup is saved first to the connector's own Blob store, in its format, so
+   its `list_backups` / `lookup_in_backup` see it (no backup, no write); only participant
+   edits and distance switches are allowed in code; the registration is read back to
+   confirm each field; and a change-log entry is saved beside the backup.
+5. After a write, `/api/cron/results-updates-verify` (every minute, skips the database
+   unless something is pending, plus an hourly check) looks for the change in the posted
+   results: confirmation email once it shows, an alert if it still isn't there
+   5 minutes after the write (scoring computer off, race over).
+
+Pages: `/crew/updates` (crew password), `/results/update/<code>` (public, per race,
+off until switched on), `/admin/updates` (`RESULTS_ADMIN_PASSWORD`). Tables:
+`update_races`, `update_requests` (`drizzle/0002_results_updates.sql`).
+
+Race Roster races are not supported: its API does not allow participant edits.
+
+Built so later pieces can slot in without changing the engine: a "questions about your
+results" button on getrunvibes.com links to `/results/update/<code>`; a crew console,
+request feed or volunteer logins would call `submitUpdate()` with their own `source`.
+
 ## Prerequisites
 
 - Node 18+
