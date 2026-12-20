@@ -53,6 +53,11 @@ handles every source:
 4. No award change: approved automatically and written to RunSignup (when
    `RESULTS_UPDATES_RSU_WRITE=on`). RaceDay Scoring picks it up on its own refresh.
    Award change: Michelle is emailed and decides on `/admin/updates`.
+   Every write follows the RunSignup race-day connector's rules (`safeguards.ts`): a full
+   participant backup is saved first to the connector's own Blob store, in its format, so
+   its `list_backups` / `lookup_in_backup` see it (no backup, no write); only participant
+   edits and distance switches are allowed in code; the registration is read back to
+   confirm each field; and a change-log entry is saved beside the backup.
 5. After a write, `/api/cron/results-updates-verify` (every minute, skips the database
    unless something is pending, plus an hourly check) looks for the change in the posted
    results: confirmation email once it shows, an alert if it still isn't there

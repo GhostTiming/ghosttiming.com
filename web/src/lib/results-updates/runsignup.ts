@@ -1,3 +1,4 @@
+import { backupsConfigured, logChange, saveBackup, type RaceSnapshot } from "./safeguards";
 import type { Finisher, LookupKey, ParticipantRecord, RequestedChanges } from "./types";
 
 /**
@@ -9,8 +10,11 @@ import type { Finisher, LookupKey, ParticipantRecord, RequestedChanges } from ".
  * requires from January 1, 2027. These are the same names the results-status
  * page uses.
  *
- * Writing is off unless RESULTS_UPDATES_RSU_WRITE is "on". While it is off,
- * approved changes wait on the review page as an apply list.
+ * Writing is off unless RESULTS_UPDATES_RSU_WRITE is "on" and the backup
+ * store is configured (see safeguards.ts). While it is off, approved changes
+ * wait on the review page as an apply list. Every write follows the race-day
+ * connector's rules: full backup first, allow-listed changes only, read back
+ * afterwards, change-log entry.
  *
  * RunSignup allows two calls at once for the whole account, so calls go one
  * at a time.
@@ -63,12 +67,26 @@ export function runsignupReadConfigured(): boolean {
 }
 
 export function runsignupWriteEnabled(): boolean {
-  return runsignupReadConfigured() && (process.env.RESULTS_UPDATES_RSU_WRITE || "").trim().toLowerCase() === "on";
+  return (
+    runsignupReadConfigured() &&
+    backupsConfigured() &&
+    (process.env.RESULTS_UPDATES_RSU_WRITE || "").trim().toLowerCase() === "on"
+  );
+}
+
+// SAFETY POLICY (same as the race-day connector): the only changes this site can
+// ever send to RunSignup. Anything else is refused here, in code.
+const POST_ALLOWED = [/^\/race\/\d+\/participants$/, /^\/race\/\d+\/switch-participant-events$/];
+export function changeAllowed(method: "GET" | "POST", path: string): boolean {
+  return method === "GET" || POST_ALLOWED.some((re) => re.test(path));
 }
 
 type Query = Record<string, string | number | undefined>;
 
 async function call<T>(method: "GET" | "POST", path: string, query: Query = {}, form?: Record<string, string>): Promise<T> {
+  if (!changeAllowed(method, path)) {
+    throw new RunSignupError(`Blocked by safety policy: ${method} ${path} is not an allowed change.`);
+  }
   const c = creds();
   const url = new URL(BASE + path);
   for (const [k, v] of Object.entries(query)) {
@@ -111,15 +129,24 @@ async function call<T>(method: "GET" | "POST", path: string, query: Query = {}, 
 
 export type RsuEvent = { event_id: string; name: string };
 
-export async function getRace(raceId: string): Promise<{ name: string; events: RsuEvent[] }> {
-  const data = await call<{ race?: { name?: string; events?: Array<{ event_id: number; name: string }> } }>(
-    "GET",
-    `/race/${encodeURIComponent(raceId)}`,
-  );
-  const race = data.race ?? {};
+type RsuRace = {
+  name?: string;
+  next_date?: string;
+  timezone?: string;
+  events?: Array<{ event_id: number; name: string; start_time?: string }>;
+};
+
+/** The race and its current events (this year's, like the connector). */
+export async function getRace(raceId: string): Promise<{ name: string; timezone?: string; next_date?: string; events: RsuEvent[]; raw: RsuRace }> {
+  const path = `/race/${encodeURIComponent(raceId)}`;
+  let race = (await call<{ race?: RsuRace }>("GET", path, { most_recent_events_only: "T" })).race ?? {};
+  if (!race.events?.length) race = (await call<{ race?: RsuRace }>("GET", path)).race ?? {};
   return {
     name: String(race.name ?? `Race ${raceId}`),
+    timezone: race.timezone,
+    next_date: race.next_date,
     events: (race.events ?? []).map((e) => ({ event_id: String(e.event_id), name: String(e.name) })),
+    raw: race,
   };
 }
 
@@ -273,13 +300,86 @@ export function toFinishers(rows: ResultRow[], timeField: "chip" | "clock"): Fin
   });
 }
 
-export type ApplyOutcome = { ok: boolean; message: string; manual?: string[] };
+/** Every participant in every current event, for the pre-change backup. */
+async function snapshotRace(raceId: string): Promise<RaceSnapshot> {
+  const race = await getRace(raceId);
+  if (!race.raw.events?.length) throw new RunSignupError(`Race ${raceId} has no events visible to this account.`);
+  const all = new Map<string, Record<string, unknown>>();
+  const events: RaceSnapshot["events"] = [];
+  for (const ev of race.raw.events) {
+    let count = 0;
+    for (let page = 1; ; page += 1) {
+      if (page > 400) throw new RunSignupError(`Too many pages for event ${ev.event_id}.`);
+      const list = flatten(
+        await call("GET", `/race/${encodeURIComponent(raceId)}/participants`, {
+          event_id: ev.event_id,
+          supports_nb: "T",
+          page,
+          results_per_page: 500,
+          include_questions: "T",
+          sort: "registration_id ASC",
+        }),
+      );
+      let added = 0;
+      for (const p of list) {
+        const k = String(p.registration_id);
+        if (!all.has(k)) {
+          all.set(k, p as unknown as Record<string, unknown>);
+          added += 1;
+          count += 1;
+        }
+      }
+      if (list.length === 0 || added === 0) break;
+    }
+    events.push({ event_id: ev.event_id, name: ev.name, start_time: ev.start_time, participant_count: count });
+  }
+  return {
+    race: { race_id: raceId, name: race.name, next_date: race.next_date, timezone: race.timezone },
+    events,
+    participants: [...all.values()],
+  };
+}
+
+async function getByRegistrationId(raceId: string, regId: string): Promise<ParticipantRecord | null> {
+  const race = await getRace(raceId);
+  const names = new Map(race.events.map((e) => [e.event_id, e.name]));
+  const n = Number(regId);
+  const list = flatten(
+    await call("GET", `/race/${encodeURIComponent(raceId)}/participants`, {
+      event_id: race.events.map((e) => e.event_id).join(","),
+      supports_nb: "T",
+      results_per_page: 10,
+      after_registration_id: n - 1,
+      before_registration_id: n + 1,
+    }),
+  ).filter((p) => Number(p.registration_id) === n);
+  return list[0] ? toRecord(list[0], names) : null;
+}
+
+export type ApplyOutcome = {
+  ok: boolean;
+  message: string;
+  manual?: string[];
+  backup_file?: string;
+  participants_backed_up?: number;
+  new_registration_id?: string;
+  not_changed?: string[];
+  warning?: string;
+};
+
+function publicView(p: ParticipantRecord | null) {
+  if (!p) return null;
+  const { email: _email, ...rest } = p;
+  void _email;
+  return rest;
+}
 
 /**
- * Write approved changes to RunSignup. Name, age and gender go through the
- * participant update; a distance change goes through switch-participant-events
- * (bib and chip carry over). Division has no general API: it is left for a
- * manual fix and reported back.
+ * Write approved changes to RunSignup, following the race-day connector's rules:
+ * full participant backup first (nothing is sent if it fails), then the
+ * participant update (name/age/gender) and/or distance switch (bib and chip
+ * carry over), then read the registration back and log the change beside the
+ * backup. Division has no general API: it is left for a manual fix.
  */
 export async function applyToRunSignup(
   raceId: string,
@@ -299,8 +399,21 @@ export async function applyToRunSignup(
   const participant: Record<string, unknown> = { registration_id: Number(registrationId) };
   if (Object.keys(user).length) participant.user = user;
   if (changes.age !== undefined) participant.age = changes.age;
+  const wantsEdit = Object.keys(participant).length > 1;
+  const wantsSwitch = changes.event_id !== undefined && changes.event_id !== currentEventId;
+  if (changes.division !== undefined) manual.push(`Division → ${changes.division}`);
+  if (!wantsEdit && !wantsSwitch) {
+    return { ok: true, message: "Nothing to write to RunSignup.", manual: manual.length ? manual : undefined };
+  }
 
-  if (Object.keys(participant).length > 1) {
+  const before = await getByRegistrationId(raceId, registrationId);
+  if (!before) throw new RunSignupError(`Registration ${registrationId} was not found in RunSignup.`);
+  const summary = `reg ${registrationId}: ${JSON.stringify({ ...participant, registration_id: undefined, new_event_id: wantsSwitch ? changes.event_id : undefined })}`;
+  // Throws BackupError (and sends nothing) if the backup can't be saved.
+  const backup = await saveBackup(await snapshotRace(raceId), summary);
+
+  let regId = registrationId;
+  if (wantsEdit) {
     await call("POST", `/race/${encodeURIComponent(raceId)}/participants`, {}, {
       event_id: currentEventId,
       restrict_potential_dup: "F",
@@ -309,19 +422,64 @@ export async function applyToRunSignup(
     });
     done.push("name/age/gender");
   }
-  if (changes.event_id !== undefined && changes.event_id !== currentEventId) {
-    await call("POST", `/race/${encodeURIComponent(raceId)}/switch-participant-events`, {}, {
-      request_format: "json",
-      transfer_bibs: "T",
-      preserve_teams: "F",
-      request: JSON.stringify({ registrations: [{ registration_id: Number(registrationId), new_event_id: Number(changes.event_id) }] }),
-    });
+  if (wantsSwitch) {
+    const resp = await call<{ participants?: Array<{ registration_id?: number }> }>(
+      "POST",
+      `/race/${encodeURIComponent(raceId)}/switch-participant-events`,
+      {},
+      {
+        request_format: "json",
+        transfer_bibs: "T",
+        preserve_teams: "F",
+        request: JSON.stringify({ registrations: [{ registration_id: Number(registrationId), new_event_id: Number(changes.event_id) }] }),
+      },
+    );
+    const newId = resp.participants?.[0]?.registration_id;
+    if (newId) regId = String(newId);
     done.push("distance");
   }
-  if (changes.division !== undefined) manual.push(`Division → ${changes.division}`);
+
+  // Read back and check every requested field, like the connector does.
+  const after = await getByRegistrationId(raceId, regId);
+  const notChanged: string[] = [];
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  if (!after) notChanged.push("registration (could not read it back)");
+  else {
+    if (changes.first_name !== undefined && !same(after.first_name, changes.first_name)) notChanged.push("first name");
+    if (changes.last_name !== undefined && !same(after.last_name, changes.last_name)) notChanged.push("last name");
+    if (changes.gender !== undefined && !same(after.gender, changes.gender)) notChanged.push("gender");
+    if (changes.age !== undefined && after.age !== changes.age) notChanged.push("age");
+    if (wantsSwitch && after.event_id !== changes.event_id) notChanged.push("distance");
+  }
+  const warning = await logChange(raceId, backup, {
+    registration_id: Number(registrationId),
+    new_registration_id: regId !== registrationId ? Number(regId) : undefined,
+    requested: { ...participant, new_event_id: wantsSwitch ? changes.event_id : undefined },
+    before: publicView(before),
+    after: publicView(after),
+    not_changed: notChanged.length ? notChanged : undefined,
+  });
+
+  const backupNote = `Backup saved first: ${backup.participants_backed_up} participants → ${backup.file}.`;
+  if (notChanged.length) {
+    return {
+      ok: false,
+      message: `RunSignup accepted the change but these did not update: ${notChanged.join(", ")}. (Account holders can be locked by Safe Sync; age normally follows date of birth.) ${backupNote}`,
+      manual: manual.length ? manual : undefined,
+      backup_file: backup.file,
+      participants_backed_up: backup.participants_backed_up,
+      new_registration_id: regId !== registrationId ? regId : undefined,
+      not_changed: notChanged,
+      warning: warning ?? undefined,
+    };
+  }
   return {
     ok: true,
-    message: done.length ? `Written to RunSignup: ${done.join(", ")}.` : "Nothing to write to RunSignup.",
+    message: `Written to RunSignup and verified: ${done.join(", ")}. ${backupNote}`,
     manual: manual.length ? manual : undefined,
+    backup_file: backup.file,
+    participants_backed_up: backup.participants_backed_up,
+    new_registration_id: regId !== registrationId ? regId : undefined,
+    warning: warning ?? undefined,
   };
 }

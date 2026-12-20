@@ -302,13 +302,25 @@ export async function tryApply(requestId: string): Promise<"applied" | "waiting"
   const race = await getRaceById(row.raceId);
   if (!race) return "failed";
   const changes = (row.finalChanges ?? row.requested) as RequestedChanges;
+  const before = (row.before ?? {}) as { bib?: string };
+  const failed = async (message: string, applyResult: unknown) => {
+    await db.update(updateRequests).set({ status: "apply_failed", applyResult }).where(eq(updateRequests.id, row.id));
+    await notifyReviewer(`Results update could not be written: ${race.name}`, [
+      `Bib ${before.bib || "?"}: ${describeChanges(changes)}`,
+      message,
+      "Open the review page to retry or make the change by hand.",
+    ]);
+    return "failed" as const;
+  };
   try {
     const outcome = await applyToRunSignup(race.providerRaceId, row.registrationId, changes, row.providerEventId);
-    const fullyDone = outcome.ok && !outcome.manual?.length;
+    if (!outcome.ok) return failed(outcome.message, outcome);
+    const fullyDone = !outcome.manual?.length;
     await db
       .update(updateRequests)
       .set({
         applyResult: outcome,
+        registrationId: outcome.new_registration_id ?? row.registrationId,
         status: fullyDone ? "applied" : "approved",
         appliedAt: fullyDone ? new Date() : null,
         verifyStatus: fullyDone ? "waiting" : null,
@@ -317,11 +329,8 @@ export async function tryApply(requestId: string): Promise<"applied" | "waiting"
     if (fullyDone) await markVerifyPending();
     return fullyDone ? "applied" : "waiting";
   } catch (err) {
-    await db
-      .update(updateRequests)
-      .set({ status: "apply_failed", applyResult: { ok: false, message: err instanceof Error ? err.message : String(err) } })
-      .where(eq(updateRequests.id, row.id));
-    return "failed";
+    const message = err instanceof Error ? err.message : String(err);
+    return failed(message, { ok: false, message });
   }
 }
 
