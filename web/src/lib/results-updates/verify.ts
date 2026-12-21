@@ -15,20 +15,19 @@ import type { RequestedChanges, ResultRow } from "./types";
  * - still not showing 5 minutes after it was written, while the person is in
  *   the posted results → she gets an alert (scoring computer is off, race is
  *   over), once. If it shows up later she still gets the confirmation.
- * - the person is not in posted results yet (before the race, or not finished)
- *   → keep waiting quietly, up to 14 days.
+ * - the person is not in the posted results (before the race, not finished,
+ *   or no bib and no single name match) → she gets one "updated in RunSignup"
+ *   email and checking stops. Every applied change ends in exactly one email.
  *
  * Checks back off so a change that never shows doesn't mean a RunSignup call
  * every minute for two weeks: every minute until the 5-minute alert, then
- * 10, 20, 40 minutes... up to every 6 hours. Someone not in the results yet
- * is checked every 15 minutes.
+ * 10, 20, 40 minutes... up to every 6 hours.
  *
  * Runs from the /api/cron/results-updates-verify cron.
  */
 
 const ALERT_AFTER_MS = 5 * 60 * 1000;
 const GIVE_UP_AFTER_MS = 14 * 24 * 60 * 60 * 1000;
-const NOT_IN_RESULTS_RECHECK_MS = 15 * 60 * 1000;
 const MAX_RECHECK_MS = 6 * 60 * 60 * 1000;
 
 /** When to look again for a change that is in the results but still shows the old values. */
@@ -51,6 +50,14 @@ export function missingFields(changes: RequestedChanges, row: ResultRow | undefi
   if (changes.age !== undefined && row.age !== changes.age) missing.push("age");
   if (changes.gender !== undefined && !same(changes.gender, row.gender)) missing.push("gender");
   return missing;
+}
+
+/** The person's row in the posted results: by bib, or by name when they have no bib (only if exactly one matches). */
+export function findResultRow(rows: ResultRow[], bib: string, name: { first: string; last: string }): ResultRow | undefined {
+  if (bib) return rows.find((row) => row.bib === bib);
+  if (!name.first || !name.last) return undefined;
+  const hits = rows.filter((row) => same(row.first_name, name.first) && same(row.last_name, name.last));
+  return hits.length === 1 ? hits[0] : undefined;
 }
 
 function describe(c: RequestedChanges): string {
@@ -80,7 +87,7 @@ export async function verifyAppliedChanges(
 
   // One results read per distance, however many requests are waiting on it.
   const cache = new Map<string, Promise<ResultRow[]>>();
-  const results = (raceId: string, eventId: string, bib: string) => {
+  const results = (raceId: string, eventId: string, bib: string, name: { first: string; last: string }) => {
     const key = `${raceId}:${eventId}`;
     if (!cache.has(key)) {
       cache.set(
@@ -88,7 +95,7 @@ export async function verifyAppliedChanges(
         getPostedResults(raceId, eventId).then((sets) => sets.flatMap((s) => s.rows)),
       );
     }
-    return cache.get(key)!.then((rows) => rows.find((row) => row.bib === bib));
+    return cache.get(key)!.then((rows) => findResultRow(rows, bib, name));
   };
 
   let reflected = 0;
@@ -102,33 +109,43 @@ export async function verifyAppliedChanges(
     const save = (set: Partial<typeof updateRequests.$inferInsert>) =>
       db.update(updateRequests).set({ verifyCheckedAt: now, ...set }).where(eq(updateRequests.id, r.id));
 
-    if (!eventId || !before.bib || age > GIVE_UP_AFTER_MS) {
+    // Someone registered without a bib is looked up by name instead.
+    const name = { first: changes.first_name ?? before.first_name ?? "", last: changes.last_name ?? before.last_name ?? "" };
+    if (!eventId || (!before.bib && !(name.first && name.last)) || age > GIVE_UP_AFTER_MS) {
       await save({ verifyStatus: "gave_up", verifyNextAt: null });
       continue;
     }
 
     let missing: string[] | null;
     try {
-      missing = missingFields(changes, await results(r.providerRaceId, eventId, before.bib));
+      missing = missingFields(changes, await results(r.providerRaceId, eventId, before.bib ?? "", name));
     } catch (err) {
       console.error("[results-updates] verify read failed", err instanceof Error ? err.message : err);
       await save({ verifyNextAt: new Date(now.getTime() + 5 * 60_000) });
       continue;
     }
 
-    const who = `Bib ${before.bib}${before.first_name ? ` (${before.first_name} ${before.last_name ?? ""})` : ""}`.trim();
+    const fullName = [before.first_name, before.last_name].filter(Boolean).join(" ");
+    const who = before.bib ? `Bib ${before.bib}${fullName ? ` (${fullName})` : ""}` : fullName || "A participant with no bib";
+    const requestedBy = `Requested by ${r.source === "crew" ? `crew${r.submittedBy ? ` (${r.submittedBy})` : ""}` : "the runner"}, ${r.decidedBy === "auto" ? "approved automatically" : `approved by ${r.decidedBy ?? "you"}`}.`;
 
     if (missing && missing.length === 0) {
       reflected += 1;
       await save({ verifyStatus: "reflected", verifiedAt: now, verifyNextAt: null });
       await notifyReviewer(`Results updated: ${r.raceName}`, [
         `${who}: ${describe(changes)}`,
-        `Requested by ${r.source === "crew" ? `crew${r.submittedBy ? ` (${r.submittedBy})` : ""}` : "the runner"}, ${r.decidedBy === "auto" ? "approved automatically" : `approved by ${r.decidedBy ?? "you"}`}.`,
+        requestedBy,
         "This change now shows in the posted results.",
       ]);
     } else if (!missing) {
-      // Not in posted results yet (before the race, or hasn't finished).
-      await save({ verifyNextAt: new Date(now.getTime() + NOT_IN_RESULTS_RECHECK_MS) });
+      // Not in the posted results (before the race, hasn't finished, or no
+      // bib). There is nothing to watch for, so confirm the write once and stop.
+      await save({ verifyStatus: "not_in_results", verifiedAt: now, verifyNextAt: null });
+      await notifyReviewer(`Updated in RunSignup: ${r.raceName}`, [
+        `${who}: ${describe(changes)}`,
+        requestedBy,
+        "The registration is updated in RunSignup. This person isn't in the posted results right now, so there is nothing to check there. If they finish later, their result will come through with the corrected details.",
+      ]);
     } else if (r.verifyStatus === "waiting" && age >= ALERT_AFTER_MS) {
       alerted += 1;
       await save({ verifyStatus: "alerted", verifyNextAt: nextCheckAfter(appliedAt, now, true) });

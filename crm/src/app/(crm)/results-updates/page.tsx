@@ -268,14 +268,6 @@ function RaceRow({ race }: { race: UpdateRaceRow }) {
           {race.requests ? ` · ${race.requests} update${race.requests === 1 ? "" : "s"}` : ""}
         </p>
         <p className={`text-sm ${state.open ? "text-emerald-700" : "text-slate-500"}`}>{state.label}</p>
-        {state.open && race.providerRaceId ? (
-          <p className="mt-1 break-all text-xs text-slate-500">
-            Runner link:{" "}
-            <a href={runnerUpdateUrl(race.providerRaceId)} className="text-brand-700 hover:underline">
-              {runnerUpdateUrl(race.providerRaceId)}
-            </a>
-          </p>
-        ) : null}
       </div>
       {switchable ? (
         <form action={setRacePausedAction}>
@@ -343,6 +335,18 @@ export default async function ResultsUpdatesPage({
             Every booking in the CRM is listed here by itself, from 3 days before race day until 30 days after. Nothing to set up.
             Award categories are read from the posted results; before results are posted, the booking&apos;s scoring setup is used.
           </p>
+          <div className="rounded-2xl border border-slate-200 bg-white p-5">
+            <p className="text-sm font-semibold text-slate-950">Runner link (the same for every race)</p>
+            <p className="mt-1 break-all text-[15px]">
+              <a href={runnerUpdateUrl()} className="font-medium text-brand-700 hover:underline">
+                {runnerUpdateUrl()}
+              </a>
+            </p>
+            <p className="mt-2 text-sm text-slate-600">
+              Put this one link on any results page. It works out which race the runner came from. When the results site
+              doesn&apos;t pass that along, the runner taps their race from the list of races taking updates.
+            </p>
+          </div>
           {races.length === 0 ? (
             <p className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-slate-500">
               No bookings are in their update window right now.

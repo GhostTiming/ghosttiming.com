@@ -16,7 +16,7 @@ import {
 
 type Ev = { event_id: string; name: string };
 
-export function RunnerUpdateForm({ code }: { code: string }) {
+export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChangeRace?: () => void }) {
   const [race, setRace] = useState<{ name: string; events: Ev[] } | null>(null);
   const [loadError, setLoadError] = useState("");
   const [lookup, setLookup] = useState(emptyLookup);
@@ -62,6 +62,11 @@ export function RunnerUpdateForm({ code }: { code: string }) {
       <p className="text-xs uppercase tracking-[0.18em] text-muted">Ghost Timing</p>
       <h1 className="mt-1 text-2xl font-semibold">Questions about your results?</h1>
       {race ? <p className="mt-1 text-base">{race.name}</p> : null}
+      {onChangeRace && !outcome ? (
+        <button type="button" onClick={onChangeRace} className="mt-1 text-sm text-muted underline">
+          Not your race? Pick another
+        </button>
+      ) : null}
       {loadError ? <p className="mt-4 text-sm text-red-400">{loadError}</p> : null}
       {race && outcome ? (
         <div className="mt-6">
