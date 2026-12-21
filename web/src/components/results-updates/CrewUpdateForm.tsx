@@ -53,8 +53,7 @@ export function CrewUpdateForm() {
       .catch(() => undefined);
   }, [raceId]);
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
+  async function send(sendAnyway: boolean) {
     setBusy(true);
     setError("");
     setOutcome(null);
@@ -68,6 +67,7 @@ export function CrewUpdateForm() {
           race_id: raceId,
           submitted_by: crewName.trim(),
           lookup: lookupPayload(lookup),
+          send_anyway: sendAnyway,
           changes: changesPayload(changes),
         }),
       });
@@ -91,7 +91,12 @@ export function CrewUpdateForm() {
       title="Participant update"
       subtitle="Fixes that don't change any awards go straight in. Anything that could change an award goes to Michelle first."
     >
-      <form onSubmit={(e) => void onSubmit(e)} className="space-y-5 rounded-xl border border-border bg-card p-4 shadow-sm">
+      <form
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault();
+          void send(false);
+        }}
+        className="space-y-5 rounded-xl border border-border bg-card p-4 shadow-sm">
         <div className="grid grid-cols-2 gap-3">
           <Field label="Race">
             <select className={inputClass} value={raceId} onChange={(e) => setRaceId(e.target.value)} required>
@@ -111,6 +116,16 @@ export function CrewUpdateForm() {
         <ChangeFields value={changes} onChange={setChanges} events={events} who="crew" />
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         {outcome ? <OutcomeBox outcome={outcome} /> : null}
+        {outcome && ["not_found", "ambiguous"].includes(outcome.kind) ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void send(true)}
+            className="min-h-11 w-full rounded-xl border border-border px-3 text-base font-medium disabled:opacity-60"
+          >
+            Not a typo? Send it to Michelle anyway
+          </button>
+        ) : null}
         <button
           type="submit"
           disabled={busy || !raceId || !hasChanges(changes)}

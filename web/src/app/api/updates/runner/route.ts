@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { sanitizeChanges, sanitizeLookup, submitUpdate } from "@/lib/results-updates/engine";
+import { sanitizeChanges, sanitizeEmail, sanitizeLookup, submitUpdate } from "@/lib/results-updates/engine";
 import { handleError, jsonError } from "@/lib/results-updates/http";
 import { openRacesForRunSignupId, runnerCanUpdate } from "@/lib/results-updates/races";
 import { allowHit, clientIp } from "@/lib/results-updates/rate-limit";
@@ -11,7 +11,8 @@ export const maxDuration = 120;
 
 /**
  * Public runner request. The reply is the same whether or not the bib/name
- * matched; a confirmation link goes to the email on the registration.
+ * matched. A match gets a confirmation link at the email on the registration;
+ * anything else goes to Michelle unverified, with the email the runner typed.
  * `code` is the RunSignup race id; the race must be booked in the CRM.
  */
 export async function POST(req: NextRequest) {
@@ -24,6 +25,8 @@ export async function POST(req: NextRequest) {
   if (!/^\d{1,9}$/.test(code)) return jsonError("Unknown race.", 404);
   const key = sanitizeLookup(body.lookup);
   if (!key) return jsonError("Enter your bib number, or your first and last name as registered.");
+  const contactEmail = sanitizeEmail(body.email);
+  if (!contactEmail) return jsonError("Enter your email address so we can reach you.");
   const changes = sanitizeChanges(body.changes);
   if (!changes) return jsonError("Tell us what needs fixing (age must be a number).");
   try {
@@ -34,6 +37,7 @@ export async function POST(req: NextRequest) {
       source: "runner",
       key,
       changes,
+      contactEmail,
       note: typeof body.note === "string" ? body.note : undefined,
     });
     return NextResponse.json({ ok: true, outcome });

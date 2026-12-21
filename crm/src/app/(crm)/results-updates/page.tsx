@@ -104,6 +104,8 @@ function RequestCard({ request, tab }: { request: UpdateRequestRow; tab: UpdateT
   const impact = request.impact;
   const who = [request.before?.first_name, request.before?.last_name].filter(Boolean).join(" ");
   const canApprove = actions.includes("approve");
+  const key = request.lookupKey;
+  const typed = key?.bib ? `bib ${key.bib}` : [key?.first_name, key?.last_name].filter(Boolean).join(" ");
   const manual = request.applyResult?.manual ?? [];
 
   return (
@@ -112,9 +114,13 @@ function RequestCard({ request, tab }: { request: UpdateRequestRow; tab: UpdateT
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-semibold text-slate-950">
-              {request.before?.bib ? `Bib ${request.before.bib}` : "No bib"}
-              {who ? ` · ${who}` : ""}
+              {request.unverified
+                ? `Entered: ${typed || "nothing"}`
+                : `${request.before?.bib ? `Bib ${request.before.bib}` : "No bib"}${who ? ` · ${who}` : ""}`}
             </h2>
+            {request.unverified ? (
+              <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-800">Unverified</span>
+            ) : null}
             <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_BADGE[request.status] ?? STATUS_BADGE.applying}`}>
               {updateStatusLabels[request.status] ?? request.status}
             </span>
@@ -139,6 +145,15 @@ function RequestCard({ request, tab }: { request: UpdateRequestRow; tab: UpdateT
       <ul className="mt-4 space-y-1 rounded-xl bg-slate-50 p-4 text-[15px] font-medium text-slate-900">
         {lines.length ? lines.map((line) => <li key={line}>{line}</li>) : <li>No change details were recorded.</li>}
       </ul>
+
+      {key?.contact_email ? (
+        <p className="mt-3 text-sm text-slate-700">
+          Runner&apos;s email:{" "}
+          <a href={`mailto:${key.contact_email}`} className="font-medium text-brand-700 hover:underline">
+            {key.contact_email}
+          </a>
+        </p>
+      ) : null}
 
       {request.note ? <p className="mt-3 whitespace-pre-line text-sm text-slate-700">Note from sender: {request.note}</p> : null}
 
@@ -231,7 +246,9 @@ function RequestCard({ request, tab }: { request: UpdateRequestRow; tab: UpdateT
               Reject
             </button>
             <span className="text-xs text-slate-500">
-              Approving backs up the registration, then writes the change to RunSignup. You can correct the values first.
+              {request.unverified
+                ? "No registration matched, so approving changes nothing: it moves this to To do by hand. Reject it if it's junk."
+                : "Approving backs up the registration, then writes the change to RunSignup. You can correct the values first."}
             </span>
           </div>
         </form>

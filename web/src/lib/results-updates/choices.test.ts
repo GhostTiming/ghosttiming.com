@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sanitizeChanges } from "./engine";
+import { sanitizeChanges, sanitizeEmail, updateLabel } from "./engine";
 import { buildDistanceChoices, cleanSetName, type RsuEvent } from "./runsignup";
 
 // The Daytona Beach Turkey Trot shape: three 5K sign-up options scored as one 5K.
@@ -60,5 +60,19 @@ describe("something else", () => {
   });
   it("still refuses an empty request", () => {
     expect(sanitizeChanges({ other: "   " })).toBeNull();
+  });
+});
+
+describe("no dead ends", () => {
+  it("accepts a real email and refuses a broken one", () => {
+    expect(sanitizeEmail("  Pat@Example.com ")).toBe("pat@example.com");
+    expect(sanitizeEmail("pat@example")).toBeNull();
+    expect(sanitizeEmail("")).toBeNull();
+  });
+  it("labels every email to the reviewer by how far it was checked", () => {
+    expect(updateLabel({ source: "runner", registrationId: null })).toBe("Unverified update");
+    expect(updateLabel({ source: "crew", registrationId: null })).toBe("Unverified update");
+    expect(updateLabel({ source: "runner", registrationId: "55" })).toBe("Verified update");
+    expect(updateLabel({ source: "crew", registrationId: "55" })).toBe("Crew update");
   });
 });

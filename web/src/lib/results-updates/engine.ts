@@ -42,7 +42,7 @@ export type SubmitOutcome =
   | { kind: "ambiguous"; message: string };
 
 const RUNNER_GENERIC =
-  "Thanks. If we found your registration, we've emailed a confirmation link to the address on it. Nothing changes until you click it.";
+  "Thanks, we have it. If your details matched a registration, a confirmation link is on its way to the email on that registration: click it to finish. If they didn't match, your request went to the timing team, who will follow up at the email you gave.";
 
 /** A runner's registration gets at most this many confirmation emails a day, and one every few minutes. */
 const RUNNER_EMAILS_PER_DAY = 3;
@@ -91,6 +91,22 @@ export function sanitizeLookup(raw: unknown): LookupKey | null {
   const last = oneLine(r.last_name, 60);
   if (first && last) return { kind: "name", first_name: first, last_name: last };
   return null;
+}
+
+/** A contact email a runner typed. Null when it isn't a usable address. */
+export function sanitizeEmail(raw: unknown): string | null {
+  const v = oneLine(raw, 120).toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) ? v : null;
+}
+
+/** "Verified update" (runner clicked their email link), "Crew update", or "Unverified update" (no registration matched). */
+export function updateLabel(row: { source: string; registrationId: string | null }): string {
+  if (!row.registrationId) return "Unverified update";
+  return row.source === "crew" ? "Crew update" : "Verified update";
+}
+
+function lookupWords(key: LookupKey): string {
+  return key.kind === "bib" ? `bib ${key.bib}` : `the name ${key.first_name} ${key.last_name}`;
 }
 
 /** Drop fields that already match the registration. */
@@ -151,6 +167,10 @@ export async function submitUpdate(input: {
   key: LookupKey;
   changes: RequestedChanges;
   note?: string;
+  /** Runner's own email, so Michelle can follow up when nothing matched. */
+  contactEmail?: string | null;
+  /** Crew: file it for Michelle even though no registration matched. */
+  sendAnyway?: boolean;
 }): Promise<SubmitOutcome> {
   const { source } = input;
   const first = input.races[0];
@@ -158,13 +178,20 @@ export async function submitUpdate(input: {
   const providerRaceId = first.providerRaceId;
   const matches = await findParticipants(providerRaceId, input.key);
 
-  if (source === "runner") {
-    // Runners never learn whether a bib or name matched.
-    if (matches.length !== 1 || !matches[0].email) return { kind: "awaiting_email", message: RUNNER_GENERIC };
-  } else if (matches.length === 0) {
-    return { kind: "not_found", message: "No registration matches that. Check the bib, or try first and last name." };
-  } else if (matches.length > 1) {
-    return { kind: "ambiguous", message: "More than one registration matches that name. Use the bib number instead." };
+  // No single registration to work on: nobody is turned away. Runners always, crew when they ask, go to Michelle unverified.
+  const noMatch =
+    matches.length === 0
+      ? `No registration matches ${lookupWords(input.key)}.`
+      : matches.length > 1
+        ? `More than one registration matches ${lookupWords(input.key)}.`
+        : source === "runner" && !matches[0].email
+          ? "The registration that matched has no email address, so the runner could not be sent a confirmation link."
+          : null;
+  if (noMatch) {
+    if (source === "runner" || input.sendAnyway) return fileUnverified(input, noMatch);
+    return matches.length === 0
+      ? { kind: "not_found", message: "No registration matches that. Check the bib, or try first and last name." }
+      : { kind: "ambiguous", message: "More than one registration matches that name. Use the bib number instead." };
   }
 
   const p = matches[0];
@@ -204,7 +231,7 @@ export async function submitUpdate(input: {
       providerRaceId,
       source,
       submittedBy: input.submittedBy ? oneLine(input.submittedBy, 60) || null : null,
-      lookupKey: input.key,
+      lookupKey: input.contactEmail ? { ...input.key, contact_email: input.contactEmail } : input.key,
       registrationId: p.registration_id,
       providerEventId: p.event_id,
       requested: changes,
@@ -220,6 +247,62 @@ export async function submitUpdate(input: {
     return { kind: "awaiting_email", message: RUNNER_GENERIC };
   }
   return routeRequest(row.id);
+}
+
+/**
+ * A request nobody could be matched to (not registered, no bib yet, a typo, or
+ * two people with the same name). It skips the confirmation link and goes to
+ * Michelle to sort out, marked unverified. The submitter is told the same
+ * thing either way, so the form never reveals who is registered.
+ */
+async function fileUnverified(
+  input: Parameters<typeof submitUpdate>[0],
+  reason: string,
+): Promise<SubmitOutcome> {
+  const race = input.races[0];
+  const changes: RequestedChanges = { ...input.changes };
+  let moveTo: string | undefined;
+  if (changes.event_id !== undefined) {
+    const choice = (await getDistanceChoices(race.providerRaceId!).catch(() => [])).find((c) => c.event_id === changes.event_id);
+    if (choice) moveTo = choice.name;
+    else delete changes.event_id;
+  }
+  const impact: Impact = {
+    affects_awards: true,
+    reasons: [`Unverified: ${reason}`, "Nothing was checked or changed. Approve it to put it on your do-by-hand list, or reject it."],
+    results_posted: false,
+    award_source: "none",
+    categories: [],
+  };
+  const sender = input.source === "crew" ? `Crew${input.submittedBy ? ` (${oneLine(input.submittedBy, 60)})` : ""}` : "A runner";
+  if (!Object.keys(changes).length) {
+    return input.source === "runner" ? { kind: "awaiting_email", message: RUNNER_GENERIC } : { kind: "no_change", message: "Nothing to send." };
+  }
+  await db.insert(updateRequests).values({
+    occurrenceId: race.occurrenceId,
+    raceName: race.name,
+    provider: "runsignup",
+    providerRaceId: race.providerRaceId!,
+    source: input.source,
+    submittedBy: input.submittedBy ? oneLine(input.submittedBy, 60) || null : null,
+    lookupKey: input.contactEmail ? { ...input.key, contact_email: input.contactEmail } : input.key,
+    registrationId: null,
+    providerEventId: null,
+    requested: changes,
+    before: moveTo ? { to_event_name: moveTo } : null,
+    impact,
+    note: input.note ? oneLine(input.note, 500) || null : null,
+    status: "needs_review",
+  });
+  await notifyReviewer(`Unverified update: ${race.name}`, [
+    `${sender} entered ${lookupWords(input.key)} and asked: ${describeChanges(changes)}`,
+    reason,
+    input.contactEmail ? `Their email: ${input.contactEmail}` : "",
+    "Nothing was changed. It is waiting under Needs you on the review page.",
+  ].filter(Boolean));
+  return input.source === "runner"
+    ? { kind: "awaiting_email", message: RUNNER_GENERIC }
+    : { kind: "needs_review", message: "Sent to Michelle to sort out by hand." };
 }
 
 /** Runner clicked the email link. */
@@ -310,7 +393,7 @@ export async function routeRequest(requestId: string): Promise<SubmitOutcome> {
       .where(and(eq(updateRequests.id, row.id), eq(updateRequests.status, "needs_review")))
       .returning({ id: updateRequests.id });
     if (!moved.length) return { kind: "no_change", message: "This request was already handled." };
-    await notifyReviewer(`Results update to do by hand: ${row.raceName}`, [
+    await notifyReviewer(`${updateLabel(row)} to do by hand: ${row.raceName}`, [
       `${row.source === "crew" ? `Crew${row.submittedBy ? ` (${row.submittedBy})` : ""}` : "Runner (email confirmed)"} wrote: "${changes.other ?? ""}"`,
       `Bib ${before.bib || "?"}`,
       "It is on the To do by hand list on the review page.",
@@ -343,7 +426,7 @@ export async function routeRequest(requestId: string): Promise<SubmitOutcome> {
 
   if (impact.affects_awards) {
     await db.update(updateRequests).set({ impact }).where(and(eq(updateRequests.id, row.id), eq(updateRequests.status, "needs_review")));
-    await notifyReviewer(`Results update needs you: ${row.raceName}`, [
+    await notifyReviewer(`${updateLabel(row)} needs approval: ${row.raceName}`, [
       `${row.source === "crew" ? `Crew${row.submittedBy ? ` (${row.submittedBy})` : ""}` : "Runner (email confirmed)"} asked: ${describeChanges(changes)}`,
       `Bib ${before.bib || "?"}`,
       ...impact.reasons,
@@ -403,7 +486,11 @@ export async function tryApply(requestId: string): Promise<"applied" | "waiting"
     ]);
     return "failed" as const;
   };
-  if (!row.registrationId || !row.providerEventId) return failed("The registration could not be identified.", { ok: false });
+  if (!row.registrationId || !row.providerEventId) {
+    // Unverified request Michelle accepted: there is no registration to write to, so it is hers to enter.
+    await finish({ status: "approved", applyResult: { ok: true, message: "No matching registration: enter this by hand.", manual: [describeChanges(changes)] } });
+    return "waiting";
+  }
   try {
     const outcome = await applyToRunSignup(row.providerRaceId, row.registrationId, changes, row.providerEventId);
     if (!outcome.ok) return failed(outcome.message, outcome);
