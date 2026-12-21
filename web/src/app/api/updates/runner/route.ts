@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
   const key = sanitizeLookup(body.lookup);
   if (!key) return jsonError("Enter your bib number, or your first and last name as registered.");
   const changes = sanitizeChanges(body.changes);
-  if (!changes) return jsonError("Tell us at least one thing to change (age must be a number).");
+  if (!changes) return jsonError("Tell us what needs fixing (age must be a number).");
   try {
     const races = (await openRacesForRunSignupId(code)).filter((r) => runnerCanUpdate(r));
     if (!races.length) return jsonError("This race isn't taking updates online.", 404);

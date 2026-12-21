@@ -20,7 +20,7 @@ export async function POST(req: NextRequest) {
   const key = sanitizeLookup(body.lookup);
   if (!key) return jsonError("Enter a bib number, or first and last name.");
   const changes = sanitizeChanges(body.changes);
-  if (!changes) return jsonError("Enter at least one thing to change (check the age is a number).");
+  if (!changes) return jsonError("Enter what needs fixing (check the age is a number).");
   try {
     const race = await getOpenRace(raceId);
     if (!race || !crewCanUpdate(race)) return jsonError("This race isn't taking crew updates.", 404);

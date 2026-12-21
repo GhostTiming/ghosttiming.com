@@ -44,6 +44,7 @@ export type UpdateChanges = {
   gender?: string;
   event_id?: string;
   division?: string;
+  other?: string;
 };
 
 export type UpdateImpact = {
@@ -63,7 +64,7 @@ export type UpdateRequestRow = {
   submittedBy: string | null;
   requested: UpdateChanges;
   finalChanges: UpdateChanges | null;
-  before: { bib?: string; first_name?: string; last_name?: string; age?: number | null; gender?: string; event_name?: string | null } | null;
+  before: { bib?: string; first_name?: string; last_name?: string; age?: number | null; gender?: string; event_name?: string | null; to_event_name?: string } | null;
   impact: UpdateImpact | null;
   note: string | null;
   status: string;
@@ -112,8 +113,15 @@ export function describeUpdate(changes: UpdateChanges, before: UpdateRequestRow[
   }
   if (changes.age !== undefined) parts.push(`Age: ${b.age ?? "?"} → ${changes.age}`);
   if (changes.gender !== undefined) parts.push(`Gender: ${b.gender || "?"} → ${changes.gender}`);
-  if (changes.event_id !== undefined) parts.push(`Distance: move from ${b.event_name || "current distance"} (RunSignup event ${changes.event_id})`);
+  if (changes.event_id !== undefined) {
+    parts.push(
+      b.to_event_name
+        ? `Results: move from ${b.event_name || "current sign-up"} to ${b.to_event_name}`
+        : `Results: move from ${b.event_name || "current sign-up"} (RunSignup event ${changes.event_id})`,
+    );
+  }
   if (changes.division !== undefined) parts.push(`Division: ${changes.division}`);
+  if (changes.other !== undefined) parts.push(`Something else: "${changes.other}"`);
   return parts;
 }
 

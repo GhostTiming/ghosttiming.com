@@ -198,13 +198,13 @@ async function call<T>(method: "GET" | "POST", path: string, query: Query = {}, 
   return data as T;
 }
 
-export type RsuEvent = { event_id: string; name: string };
+export type RsuEvent = { event_id: string; name: string; distance?: string; event_type?: string };
 
 type RsuRace = {
   name?: string;
   next_date?: string;
   timezone?: string;
-  events?: Array<{ event_id: number; name: string; start_time?: string }>;
+  events?: Array<{ event_id: number; name: string; start_time?: string; distance?: string | null; event_type?: string | null }>;
 };
 
 /** The race and its current events (this year's, like the connector). */
@@ -216,9 +216,116 @@ export async function getRace(raceId: string): Promise<{ name: string; timezone?
     name: String(race.name ?? `Race ${raceId}`),
     timezone: race.timezone,
     next_date: race.next_date,
-    events: (race.events ?? []).map((e) => ({ event_id: String(e.event_id), name: String(e.name) })),
+    events: (race.events ?? []).map((e) => ({
+      event_id: String(e.event_id),
+      name: String(e.name),
+      distance: e.distance ? String(e.distance) : undefined,
+      event_type: e.event_type ? String(e.event_type) : undefined,
+    })),
     raw: race,
   };
+}
+
+/**
+ * One choice in the form's "which results should you be in?" list. Sign-up
+ * options that are scored together (5K, 5K no swag, 5K youth) are one choice,
+ * so nobody can use the form to hop between sign-up options.
+ */
+export type DistanceChoice = {
+  /** The RunSignup event a person is moved into when they pick this. */
+  event_id: string;
+  name: string;
+  /** Every sign-up option already counted in these results. */
+  event_ids: string[];
+};
+
+export type ResultSetLink = { id: string; name: string; sort: number; event_id: string; alt_event_ids: string[] };
+
+/** "5K Run/Walk Overall Results" -> "5K Run/Walk". */
+export function cleanSetName(name: string): string {
+  return name
+    .replace(/\s*[-:|]?\s*(overall\s+)?results?\s*$/i, "")
+    .replace(/\s*[-:|]\s*$/, "")
+    .trim();
+}
+
+const sameCourse = (a: RsuEvent, b: RsuEvent) =>
+  Boolean(a.distance) && a.distance === b.distance && (a.event_type ?? "") === (b.event_type ?? "");
+
+/**
+ * Work out the choices. With result sets: one choice per result set, and a
+ * sign-up option that no result set names joins the one with the same distance
+ * (when there is exactly one). Before any result set exists: sign-up options
+ * of the same distance and type are one choice. Exported for tests.
+ */
+export function buildDistanceChoices(events: RsuEvent[], sets: ResultSetLink[]): DistanceChoice[] {
+  const byId = new Map(events.map((e) => [e.event_id, e]));
+  const choices: DistanceChoice[] = [];
+  const claimed = new Set<string>();
+  if (sets.length) {
+    for (const set of [...sets].sort((a, b) => a.sort - b.sort)) {
+      const primary = byId.get(set.event_id);
+      if (!primary) continue;
+      const members = [set.event_id, ...set.alt_event_ids].filter((id, i, all) => byId.has(id) && all.indexOf(id) === i);
+      // A second result set over the same sign-up options (e.g. an awards list) is not another choice.
+      if (members.some((id) => claimed.has(id))) continue;
+      members.forEach((id) => claimed.add(id));
+      choices.push({ event_id: set.event_id, name: cleanSetName(set.name) || primary.name, event_ids: members });
+    }
+    for (const event of events) {
+      if (claimed.has(event.event_id)) continue;
+      const homes = choices.filter((c) => sameCourse(byId.get(c.event_id)!, event));
+      if (homes.length === 1) homes[0].event_ids.push(event.event_id);
+    }
+    return choices;
+  }
+  for (const event of events) {
+    const home = choices.find((c) => sameCourse(byId.get(c.event_id)!, event));
+    if (!home) {
+      choices.push({ event_id: event.event_id, name: event.name, event_ids: [event.event_id] });
+      continue;
+    }
+    home.event_ids.push(event.event_id);
+    // The plainest name stands for the group ("5K Run/Walk - Chip Timed", not "... NO SWAG").
+    if (event.name.length < home.name.length) {
+      home.event_id = event.event_id;
+      home.name = event.name;
+    }
+  }
+  return choices;
+}
+
+const choiceCache = new Map<string, { at: number; choices: DistanceChoice[] }>();
+const CHOICE_TTL_MS = 5 * 60 * 1000;
+
+/** The race's result sets as form choices (kept for five minutes). */
+export async function getDistanceChoices(raceId: string): Promise<DistanceChoice[]> {
+  const hit = choiceCache.get(raceId);
+  if (hit && Date.now() - hit.at < CHOICE_TTL_MS) return hit.choices;
+  const { events } = await getRace(raceId);
+  const sets: ResultSetLink[] = [];
+  for (const event of events) {
+    const data = await call<{
+      individual_results_sets?: Array<{
+        individual_result_set_id?: number;
+        individual_result_set_name?: string;
+        sort_order?: number;
+        alt_event_ids?: Array<number | string>;
+      }>;
+    }>("GET", `/race/${encodeURIComponent(raceId)}/results/get-result-sets`, { event_id: event.event_id });
+    for (const raw of data.individual_results_sets ?? []) {
+      sets.push({
+        id: String(raw.individual_result_set_id ?? ""),
+        name: String(raw.individual_result_set_name ?? ""),
+        sort: Number(raw.sort_order ?? 0),
+        event_id: event.event_id,
+        alt_event_ids: (raw.alt_event_ids ?? []).map(String),
+      });
+    }
+  }
+  const choices = buildDistanceChoices(events, sets);
+  choiceCache.set(raceId, { at: Date.now(), choices });
+  return choices;
 }
 
 type RsuParticipant = {
@@ -410,6 +517,18 @@ export async function getPostedResults(raceId: string, eventId: string): Promise
   return [...sets.values()];
 }
 
+/**
+ * Posted results for the distance a person signed up for. A sign-up option
+ * scored inside another one's results (5K no swag inside the 5K) has none of
+ * its own, so look in the results it is counted in.
+ */
+export async function getPostedResultsFor(raceId: string, eventId: string): Promise<PostedResultSet[]> {
+  const sets = await getPostedResults(raceId, eventId);
+  if (sets.length) return sets;
+  const home = (await getDistanceChoices(raceId).catch(() => [])).find((c) => c.event_ids.includes(eventId));
+  return home && home.event_id !== eventId ? getPostedResults(raceId, home.event_id) : sets;
+}
+
 /** The result set a bib is in; otherwise the first (main) one. */
 export function pickResultSet(sets: PostedResultSet[], bib: string | null): PostedResultSet | null {
   if (!sets.length) return null;
@@ -524,6 +643,7 @@ export async function applyToRunSignup(
   const wantsEdit = wantsAge || Object.keys(participant).length > 1;
   const wantsSwitch = changes.event_id !== undefined && changes.event_id !== currentEventId;
   if (changes.division !== undefined) manual.push(`Division → ${changes.division}`);
+  if (changes.other !== undefined) manual.push(`Something else: ${changes.other}`);
   if (!wantsEdit && !wantsSwitch) {
     return { ok: true, message: "Nothing to write to RunSignup.", manual: manual.length ? manual : undefined };
   }

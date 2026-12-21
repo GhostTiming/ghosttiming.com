@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, isNull, lte, or } from "drizzle-orm";
 import { db } from "@/db";
 import { updateRequests } from "@/db/schema";
 import { notifyReviewer } from "./notify";
-import { getPostedResults } from "./runsignup";
+import { getPostedResultsFor } from "./runsignup";
 import type { RequestedChanges, ResultRow } from "./types";
 
 /**
@@ -65,7 +65,8 @@ function describe(c: RequestedChanges): string {
   if (c.first_name !== undefined || c.last_name !== undefined) parts.push(`name → ${[c.first_name, c.last_name].filter(Boolean).join(" ")}`);
   if (c.age !== undefined) parts.push(`age → ${c.age}`);
   if (c.gender !== undefined) parts.push(`gender → ${c.gender}`);
-  if (c.event_id !== undefined) parts.push("distance change");
+  if (c.event_id !== undefined) parts.push("moved to different results");
+  if (c.other !== undefined) parts.push(`something else: "${c.other}"`);
   return parts.join(", ");
 }
 
@@ -92,7 +93,7 @@ export async function verifyAppliedChanges(
     if (!cache.has(key)) {
       cache.set(
         key,
-        getPostedResults(raceId, eventId).then((sets) => sets.flatMap((s) => s.rows)),
+        getPostedResultsFor(raceId, eventId).then((sets) => sets.flatMap((s) => s.rows)),
       );
     }
     return cache.get(key)!.then((rows) => findResultRow(rows, bib, name));

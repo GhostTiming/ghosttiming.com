@@ -9,6 +9,7 @@ import {
   changesPayload,
   emptyChanges,
   emptyLookup,
+  hasChanges,
   inputClass,
   lookupPayload,
   type Outcome,
@@ -27,7 +28,6 @@ export function CrewUpdateForm() {
   const [crewName, setCrewName] = useState("");
   const [lookup, setLookup] = useState(emptyLookup);
   const [changes, setChanges] = useState(emptyChanges);
-  const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [outcome, setOutcome] = useState<Outcome | null>(null);
@@ -69,7 +69,6 @@ export function CrewUpdateForm() {
           submitted_by: crewName.trim(),
           lookup: lookupPayload(lookup),
           changes: changesPayload(changes),
-          note,
         }),
       });
       const body = (await res.json().catch(() => ({}))) as { outcome?: Outcome; error?: string };
@@ -78,7 +77,6 @@ export function CrewUpdateForm() {
       if (!["not_found", "ambiguous"].includes(body.outcome.kind)) {
         setLookup(emptyLookup);
         setChanges(emptyChanges);
-        setNote("");
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send.");
@@ -110,15 +108,12 @@ export function CrewUpdateForm() {
           </Field>
         </div>
         <LookupFields value={lookup} onChange={setLookup} who="crew" />
-        <ChangeFields value={changes} onChange={setChanges} events={events} />
-        <Field label="Note for Michelle (optional)">
-          <input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
-        </Field>
+        <ChangeFields value={changes} onChange={setChanges} events={events} who="crew" />
         {error ? <p className="text-sm text-danger">{error}</p> : null}
         {outcome ? <OutcomeBox outcome={outcome} /> : null}
         <button
           type="submit"
-          disabled={busy || !raceId}
+          disabled={busy || !raceId || !hasChanges(changes)}
           className={primaryButtonClass}
         >
           {busy ? "Sending…" : "Send update"}
