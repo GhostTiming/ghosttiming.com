@@ -2,7 +2,7 @@ import { gunzipSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { divisionsFromResults } from "./awards";
 import { applyToRunSignup, changeAllowed, dobForAge, normalizeDob, parseTime, pickResultSet, readResultSet, setSharedSlotForTests } from "./runsignup";
-import { setBackupPutterForTests } from "./safeguards";
+import { isOwnOldFile, setBackupListerForTests, setBackupPutterForTests } from "./safeguards";
 
 describe("dates and times", () => {
   it("reads RunSignup dates", () => {
@@ -100,6 +100,12 @@ describe("applyToRunSignup against a fake RunSignup", () => {
     setBackupPutterForTests(async (path, body) => {
       puts[path] = Buffer.isBuffer(body) ? body : Buffer.from(body);
     });
+    // What is already in the backup store: whatever this test has saved so far.
+    setBackupListerForTests(async (prefix) =>
+      Object.keys(puts)
+        .filter((k) => k.startsWith(prefix))
+        .map((k) => ({ pathname: k, url: `https://store.test/${k}`, uploadedAt: new Date() })),
+    );
     vi.stubGlobal("fetch", async (url: string | URL, init: RequestInit = {}) => {
       const u = new URL(String(url));
       const json = (o: unknown) => new Response(JSON.stringify(o), { status: 200 });
@@ -182,6 +188,87 @@ describe("applyToRunSignup against a fake RunSignup", () => {
     const log = Object.keys(puts).find((k) => k.startsWith("changes/"))!;
     const text = puts[log].toString();
     expect(text).not.toMatch(/1972|1981|example\.com/);
+  });
+
+  it("takes the full backup once a day, then saves only the person's own record before each later change", async () => {
+    await applyToRunSignup("9", "55", { gender: "M" }, "2");
+    const fullAfterFirst = Object.keys(puts).filter((k) => k.endsWith(".json.gz"));
+    expect(fullAfterFirst).toHaveLength(1);
+    const out = await applyToRunSignup("9", "55", { gender: "X" }, "2");
+    expect(out.ok).toBe(true);
+    // Still one full backup; two participant records and two change-log entries.
+    expect(Object.keys(puts).filter((k) => k.endsWith(".json.gz"))).toHaveLength(1);
+    const records = Object.keys(puts).filter((k) => k.startsWith("participant-history/"));
+    expect(records).toHaveLength(2);
+    expect(Object.keys(puts).filter((k) => k.startsWith("changes/"))).toHaveLength(2);
+    expect(out.backup_file).toBe(fullAfterFirst[0]);
+    expect(out.message).toMatch(/record was saved first/);
+  });
+
+  it("the person's record holds them exactly as they stood before the change", async () => {
+    await applyToRunSignup("9", "55", { gender: "M" }, "2");
+    const file = Object.keys(puts).find((k) => k.startsWith("participant-history/"))!;
+    expect(file).toMatch(/^participant-history\/race-9\/\d{4}-\d{2}-\d{2}\/\d{6}_results_update_[0-9a-f]{6}_reg-55_before\.json$/);
+    const doc = JSON.parse(puts[file].toString());
+    expect(doc.registration_id).toBe(55);
+    expect(doc.participant.user.gender).toBe("F");
+    expect(doc.participant.user.dob).toBe("1972-06-15");
+    expect(doc.full_backup_of_the_day).toMatch(/\.json\.gz$/);
+  });
+
+  it("a full backup the connector took today counts as the day's backup", async () => {
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+    puts[`backups/race-9/${day}/070000_edit_participant_abc123.json.gz`] = Buffer.from("x");
+    const out = await applyToRunSignup("9", "55", { gender: "M" }, "2");
+    expect(out.ok).toBe(true);
+    expect(Object.keys(puts).filter((k) => k.endsWith(".json.gz"))).toHaveLength(1);
+    expect(out.backup_file).toContain("070000_edit_participant_abc123");
+  });
+
+  it("yesterday's backup does not count: a new day gets a new full backup", async () => {
+    puts["backups/race-9/2001-01-01/070000_results_update_abc123.json.gz"] = Buffer.from("x");
+    await applyToRunSignup("9", "55", { gender: "M" }, "2");
+    expect(Object.keys(puts).filter((k) => k.endsWith(".json.gz"))).toHaveLength(2);
+  });
+
+  it("if the backup store can't be listed, it takes a fresh full backup to be safe", async () => {
+    setBackupListerForTests(async () => {
+      throw new Error("list down");
+    });
+    const out = await applyToRunSignup("9", "55", { gender: "M" }, "2");
+    expect(out.ok).toBe(true);
+    expect(Object.keys(puts).filter((k) => k.endsWith(".json.gz"))).toHaveLength(1);
+  });
+
+  it("sends nothing when the person's own record can't be saved, even with today's full backup in place", async () => {
+    await applyToRunSignup("9", "55", { gender: "M" }, "2");
+    posts = [];
+    const saved = { ...puts };
+    setBackupPutterForTests(async (path) => {
+      if (path.startsWith("participant-history/")) throw new Error("store down");
+    });
+    setBackupListerForTests(async (prefix) =>
+      Object.keys(saved)
+        .filter((k) => k.startsWith(prefix))
+        .map((k) => ({ pathname: k, url: `https://store.test/${k}`, uploadedAt: new Date() })),
+    );
+    await expect(applyToRunSignup("9", "55", { gender: "X" }, "2")).rejects.toThrow(/backup failed/);
+    expect(posts).toEqual([]);
+  });
+
+  it("clean-up only ever picks files this site wrote, and only old ones", () => {
+    const old = new Date("2026-01-01");
+    const cutoff = new Date("2026-06-01");
+    expect(isOwnOldFile("backups/race-9/2026-01-01/070000_results_update_abc123.json.gz", old, cutoff)).toBe(true);
+    expect(isOwnOldFile("participant-history/race-9/2026-01-01/070000_results_update_abc123_reg-5_before.json", old, cutoff)).toBe(true);
+    expect(isOwnOldFile("changes/race-9/2026-01-01/070000_results_update_abc123.json", old, cutoff)).toBe(true);
+    // The race-day connector's own backups are never picked, however old.
+    expect(isOwnOldFile("backups/race-9/2026-01-01/070000_edit_participant_abc123.json.gz", old, cutoff)).toBe(false);
+    expect(isOwnOldFile("backups/race-9/2026-01-01/070000_backup_now_abc123.json.gz", old, cutoff)).toBe(false);
+    // Recent files stay.
+    expect(isOwnOldFile("backups/race-9/2026-07-01/070000_results_update_abc123.json.gz", new Date("2026-07-01"), cutoff)).toBe(false);
+    // Anything outside the three folders stays.
+    expect(isOwnOldFile("other/070000_results_update_abc123.json", old, cutoff)).toBe(false);
   });
 
   it("sends nothing when the backup fails", async () => {

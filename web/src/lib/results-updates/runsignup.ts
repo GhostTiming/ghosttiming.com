@@ -1,4 +1,4 @@
-import { backupsConfigured, logChange, saveBackup, type RaceSnapshot } from "./safeguards";
+import { backupsConfigured, findTodaysBackup, logChange, saveBackup, saveParticipantRecord, type RaceSnapshot } from "./safeguards";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import type { LookupKey, ParticipantRecord, RequestedChanges, ResultRow } from "./types";
@@ -664,6 +664,23 @@ async function getByRegistrationId(raceId: string, regId: string): Promise<Parti
   return list[0] ? toRecord(list[0], names) : null;
 }
 
+/** One registration exactly as RunSignup returns it (with its questions), for the before-change record. */
+async function getRawRegistration(raceId: string, regId: string): Promise<{ raw: Record<string, unknown> | null; timezone?: string }> {
+  const race = await getRace(raceId);
+  const n = Number(regId);
+  const list = flatten(
+    await call("GET", `/race/${encodeURIComponent(raceId)}/participants`, {
+      event_id: race.events.map((e) => e.event_id).join(","),
+      supports_nb: "T",
+      results_per_page: 10,
+      include_questions: "T",
+      after_registration_id: n - 1,
+      before_registration_id: n + 1,
+    }),
+  ).filter((p) => Number(p.registration_id) === n);
+  return { raw: (list[0] as unknown as Record<string, unknown>) ?? null, timezone: race.timezone };
+}
+
 export type ApplyOutcome = {
   ok: boolean;
   message: string;
@@ -738,8 +755,13 @@ export async function applyToRunSignup(
   // What was asked for, without the date of birth.
   const asked = { ...changes, new_event_id: wantsSwitch ? changes.event_id : undefined, event_id: undefined };
   const summary = `reg ${registrationId}: ${JSON.stringify(asked)}`;
-  // Throws BackupError (and sends nothing) if the backup can't be saved.
-  const backup = await saveBackup(await snapshotRace(raceId), summary);
+  // Two safeguards, and nothing is sent unless both are in place (each throws BackupError if it can't be saved):
+  // 1. a full backup of the race from today: the first change of the day takes it, later ones reuse it;
+  // 2. this one registration, in full, exactly as it stands right now.
+  const current = await getRawRegistration(raceId, registrationId);
+  if (!current.raw) throw new RunSignupError(`Registration ${registrationId} was not found in RunSignup.`);
+  const backup = (await findTodaysBackup(raceId, current.timezone)) ?? (await saveBackup(await snapshotRace(raceId), summary));
+  const record = await saveParticipantRecord(raceId, current.timezone, registrationId, current.raw, summary, backup.file);
 
   let regId = registrationId;
   if (wantsEdit) {
@@ -771,10 +793,10 @@ export async function applyToRunSignup(
       const why = err instanceof Error ? err.message : String(err);
       return {
         ok: false,
-        message: `${done.length ? `Already written to RunSignup: ${done.join(", ")}. ` : ""}The distance move did not go through (${why}). Check this person in RunSignup before retrying. Backup saved first: ${backup.participants_backed_up} participants → ${backup.file}.`,
+        message: `${done.length ? `Already written to RunSignup: ${done.join(", ")}. ` : ""}The distance move did not go through (${why}). Check this person in RunSignup before retrying. This person's record was saved first: ${record.file}.`,
         manual: manual.length ? manual : undefined,
         backup_file: backup.file,
-        participants_backed_up: backup.participants_backed_up,
+        participants_backed_up: backup.participants_backed_up ?? undefined,
       };
     }
     const newId = resp.participants?.[0]?.registration_id;
@@ -802,16 +824,19 @@ export async function applyToRunSignup(
     before: publicView(before),
     after: publicView(after),
     not_changed: notChanged.length ? notChanged : undefined,
-  });
+    participant_record: record.file,
+  }, record.changeBase);
 
-  const backupNote = `Backup saved first: ${backup.participants_backed_up} participants → ${backup.file}.`;
+  const backupNote = backup.reused
+    ? `This person's record was saved first (${record.file}); today's full backup of the race is ${backup.file}.`
+    : `Full backup saved first: ${backup.participants_backed_up} participants → ${backup.file}. This person's record: ${record.file}.`;
   if (notChanged.length) {
     return {
       ok: false,
       message: `RunSignup accepted the change but these did not update: ${notChanged.join(", ")}. (Account holders can be locked by Safe Sync; age normally follows date of birth.) ${backupNote}`,
       manual: manual.length ? manual : undefined,
       backup_file: backup.file,
-      participants_backed_up: backup.participants_backed_up,
+      participants_backed_up: backup.participants_backed_up ?? undefined,
       new_registration_id: regId !== registrationId ? regId : undefined,
       not_changed: notChanged,
       warning: warning ?? undefined,
@@ -822,7 +847,7 @@ export async function applyToRunSignup(
     message: `Written to RunSignup and verified: ${done.join(", ")}. ${backupNote}`,
     manual: manual.length ? manual : undefined,
     backup_file: backup.file,
-    participants_backed_up: backup.participants_backed_up,
+    participants_backed_up: backup.participants_backed_up ?? undefined,
     new_registration_id: regId !== registrationId ? regId : undefined,
     warning: warning ?? undefined,
   };

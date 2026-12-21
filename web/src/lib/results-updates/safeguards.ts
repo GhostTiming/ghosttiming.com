@@ -1,12 +1,18 @@
 import { randomBytes } from "node:crypto";
 import { gzipSync } from "node:zlib";
-import { put } from "@vercel/blob";
+import { del, list, put } from "@vercel/blob";
 
 /**
  * The RunSignup race-day connector's safety rules, applied to website writes.
  *
- * 1. Before any change, a full backup of every participant in the race (all
- *    current events) is saved. If the backup can't be saved, nothing is sent.
+ * 1. Before the first change to a race each day, a full backup of every
+ *    participant in the race (all current events) is saved. Before every
+ *    change, the one registration being changed is saved in full as it stood
+ *    (participant-history/...). If either can't be saved, nothing is sent.
+ *    (Michelle, Dec 20, 2026: one full snapshot at the start, then each
+ *    participant's own history; a full download before every single change
+ *    was too heavy for a race morning. A full backup the connector took the
+ *    same day counts as the day's snapshot.)
  * 2. Backups and change-log entries go to the connector's own private Blob
  *    store, in its format and paths (backups/race-<id>/<date>/<time>_<tool>_<hex>.json.gz,
  *    a .csv beside it, and changes/... .json), so the connector's list_backups
@@ -22,6 +28,8 @@ import { put } from "@vercel/blob";
  */
 
 export const BACKUP_FORMAT = "runsignup-race-backup/v1";
+/** How long after race day finished requests, and the files this site wrote, are kept. */
+export const RETENTION_DAYS = 90;
 const TOOL = "results_update";
 
 export class BackupError extends Error {
@@ -123,7 +131,131 @@ export type RaceSnapshot = {
   participants: RawParticipant[];
 };
 
-export type Backup = { file: string; csv: string; participants_backed_up: number };
+export type Backup = {
+  file: string;
+  csv: string;
+  /** How many participants the full backup holds. Null when today's backup was reused and not re-counted. */
+  participants_backed_up: number | null;
+  /** True when a full backup already taken today was used, not a new one. */
+  reused?: boolean;
+};
+
+type Lister = (prefix: string, cred: BackupCredential) => Promise<Array<{ pathname: string; url: string; uploadedAt: Date }>>;
+let lister: Lister = async (prefix, cred) => {
+  const found: Array<{ pathname: string; url: string; uploadedAt: Date }> = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < 20; page += 1) {
+    const result = await list({ prefix, cursor, limit: 1000, ...cred });
+    for (const b of result.blobs) found.push({ pathname: b.pathname, url: b.url, uploadedAt: new Date(b.uploadedAt) });
+    if (!result.hasMore || !result.cursor) break;
+    cursor = result.cursor;
+  }
+  return found;
+};
+/** Tests only: replace the Blob listing. */
+export function setBackupListerForTests(fn: Lister) {
+  lister = fn;
+}
+
+type Remover = (urls: string[], cred: BackupCredential) => Promise<unknown>;
+let remover: Remover = (urls, cred) => del(urls, cred);
+/** Tests only: replace the Blob delete. */
+export function setBackupRemoverForTests(fn: Remover) {
+  remover = fn;
+}
+
+/** Today's date in the race's timezone, as used in backup paths. */
+export function backupDay(timezone: string | undefined): string {
+  return localStamp(timezone || "America/New_York").date;
+}
+
+/**
+ * A full backup of this race already taken today (by this site or by the
+ * race-day connector), or null. Any doubt (the store can't be listed, nothing
+ * found) answers null, and the caller takes a fresh full backup.
+ */
+export async function findTodaysBackup(raceId: string, timezone: string | undefined): Promise<Backup | null> {
+  const cred = credential();
+  if (!cred) return null;
+  try {
+    const prefix = `backups/race-${raceId}/${backupDay(timezone)}/`;
+    const full = (await lister(prefix, cred)).filter((b) => b.pathname.endsWith(".json.gz")).sort((a, b) => a.pathname.localeCompare(b.pathname));
+    const first = full[0];
+    if (!first) return null;
+    return { file: first.pathname, csv: first.pathname.replace(/\.json\.gz$/, ".csv"), participants_backed_up: null, reused: true };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Save one registration exactly as it stands, before it is changed. Throws
+ * BackupError (and the caller sends nothing) if it can't be saved. Returns the
+ * base path the change-log entry for this change is written beside.
+ */
+export async function saveParticipantRecord(
+  raceId: string,
+  timezone: string | undefined,
+  registrationId: string,
+  record: Record<string, unknown>,
+  summary: string,
+  fullBackupFile: string,
+): Promise<{ file: string; changeBase: string }> {
+  if (!credential()) throw new BackupError("backup storage is not configured on the website");
+  const { date, time } = localStamp(timezone || "America/New_York");
+  const name = `race-${raceId}/${date}/${time}_${TOOL}_${randomBytes(3).toString("hex")}`;
+  const file = `participant-history/${name}_reg-${registrationId}_before.json`;
+  try {
+    await putPrivate(
+      file,
+      JSON.stringify(
+        {
+          format: "runsignup-participant-record/v1",
+          tool: TOOL,
+          source: "ghosttiming.com results updates",
+          taken_at: new Date().toISOString(),
+          taken_before: summary,
+          race_id: Number(raceId),
+          registration_id: Number(registrationId),
+          full_backup_of_the_day: fullBackupFile,
+          participant: record,
+        },
+        null,
+        1,
+      ),
+      "application/json",
+    );
+  } catch (err) {
+    throw new BackupError(err instanceof Error ? err.message : String(err));
+  }
+  return { file, changeBase: `changes/${name}` };
+}
+
+/** Files this site wrote are named with its tool name; the connector's own files never are. */
+export function isOwnOldFile(pathname: string, uploadedAt: Date, cutoff: Date): boolean {
+  return pathname.includes(`_${TOOL}_`) && /^(backups|changes|participant-history)\//.test(pathname) && uploadedAt.getTime() < cutoff.getTime();
+}
+
+/**
+ * Daily cleanup: remove backups, change-log entries and participant records
+ * that THIS SITE wrote and that are older than the cutoff. The race-day
+ * connector's own backups are never touched. Returns how many were removed.
+ */
+export async function deleteOwnOldFiles(cutoff: Date, max = 500): Promise<number> {
+  const cred = credential();
+  if (!cred) return 0;
+  let removed = 0;
+  for (const prefix of ["backups/", "changes/", "participant-history/"]) {
+    const old = (await lister(prefix, cred)).filter((b) => isOwnOldFile(b.pathname, b.uploadedAt, cutoff)).slice(0, max - removed);
+    for (let i = 0; i < old.length; i += 100) {
+      const batch = old.slice(i, i + 100);
+      await remover(batch.map((b) => b.url), cred);
+      removed += batch.length;
+    }
+    if (removed >= max) break;
+  }
+  return removed;
+}
 
 type Putter = (pathname: string, body: Buffer | string, contentType: string, cred: BackupCredential) => Promise<unknown>;
 let putter: Putter = (pathname, body, contentType, cred) =>
@@ -166,8 +298,14 @@ export async function saveBackup(snap: RaceSnapshot, summary: string): Promise<B
 }
 
 /** Change-log entry beside the backup. Returns a warning instead of throwing: the change is already made. */
-export async function logChange(raceId: string, backup: Backup, detail: Record<string, unknown>): Promise<string | null> {
-  const path = `changes/${backup.file.slice("backups/".length).replace(/\.json\.gz$/, ".json")}`;
+export async function logChange(
+  raceId: string,
+  backup: Backup,
+  detail: Record<string, unknown>,
+  /** Where this change's entry goes (from saveParticipantRecord). Defaults to beside the backup. */
+  changeBase?: string,
+): Promise<string | null> {
+  const path = changeBase ? `${changeBase}.json` : `changes/${backup.file.slice("backups/".length).replace(/\.json\.gz$/, ".json")}`;
   try {
     await putPrivate(
       path,

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { readAttachment, saveAttachment } from "@/lib/results-updates/attachments";
 import { sanitizeChanges, sanitizeEmail, sanitizeLookup, sanitizeProofUrl, submitUpdate } from "@/lib/results-updates/engine";
 import { handleError, jsonError } from "@/lib/results-updates/http";
+import { allowSubmission } from "@/lib/results-updates/human-check";
 import { openRacesForRunSignupId, runnerCanUpdate } from "@/lib/results-updates/races";
 import { allowHitShared, clientIp } from "@/lib/results-updates/rate-limit";
 
@@ -25,6 +26,9 @@ export async function POST(req: NextRequest) {
   }
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   if (typeof body.website === "string" && body.website) return NextResponse.json({ ok: true, outcome: { kind: "awaiting_email", message: "Thanks." } });
+  if (!(await allowSubmission("runner form"))) {
+    return jsonError("We couldn't confirm this came from a person. Reload the page and try again in a few minutes.", 429);
+  }
   const code = String(body.code ?? "");
   if (!/^\d{1,9}$/.test(code)) return jsonError("Unknown race.", 404);
   const key = sanitizeLookup(body.lookup);

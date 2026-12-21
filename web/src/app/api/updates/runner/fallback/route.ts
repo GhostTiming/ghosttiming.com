@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { updateRequests } from "@/db/schema";
 import { sanitizeEmail } from "@/lib/results-updates/engine";
 import { jsonError } from "@/lib/results-updates/http";
+import { allowSubmission } from "@/lib/results-updates/human-check";
 import { notifyReviewer } from "@/lib/results-updates/notify";
 import { openRacesForRunSignupId } from "@/lib/results-updates/races";
 import { allowHitShared, clientIp } from "@/lib/results-updates/rate-limit";
@@ -87,6 +88,9 @@ export async function POST(req: NextRequest) {
   }
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   if (typeof body.website === "string" && body.website) return NextResponse.json({ ok: true });
+  if (!(await allowSubmission("backup form"))) {
+    return jsonError("We couldn't confirm this came from a person. Reload the page and try again in a few minutes.", 429);
+  }
   const email = sanitizeEmail(body.email);
   if (!email) return jsonError("Enter your email address so we can reach you.");
   const message = line(body.message, 2000);
