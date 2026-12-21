@@ -92,7 +92,8 @@ async function runSignupGet(
     url.searchParams.set(key, value);
   }
   const headers: Record<string, string> = { Accept: "application/json" };
-  const caller = process.env.RUNSIGNUP_API_REG;
+  // Vercel holds this as RUNSIGNUP_API_REG_TOKEN, the same name the website uses.
+  const caller = process.env.RUNSIGNUP_API_REG_TOKEN || process.env.RUNSIGNUP_API_REG;
   const callerSecret = process.env.RUNSIGNUP_API_REG_SECRET;
   if (caller) url.searchParams.set("rsu_api_reg", caller);
   if (callerSecret) headers["X-RSU-API-REG-SECRET"] = callerSecret;

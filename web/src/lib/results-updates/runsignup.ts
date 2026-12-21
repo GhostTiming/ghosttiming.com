@@ -1,5 +1,7 @@
 import { backupsConfigured, logChange, saveBackup, type RaceSnapshot } from "./safeguards";
-import type { Finisher, LookupKey, ParticipantRecord, RequestedChanges } from "./types";
+import { sql } from "drizzle-orm";
+import { db } from "@/db";
+import type { LookupKey, ParticipantRecord, RequestedChanges, ResultRow } from "./types";
 
 /**
  * RunSignup access for results updates.
@@ -16,8 +18,12 @@ import type { Finisher, LookupKey, ParticipantRecord, RequestedChanges } from ".
  * connector's rules: full backup first, allow-listed changes only, read back
  * afterwards, change-log entry.
  *
- * RunSignup allows two calls at once for the whole account, so calls go one
- * at a time.
+ * RunSignup allows two calls at once for the whole account. Calls from here go
+ * one at a time, and each takes one of the two shared rows in
+ * pipeline.rsu_api_request_slots (the count getrunvibes.com, Run Vibes Sync and
+ * the race-day connector use), so everything together stays at two. Race day
+ * comes first: if the shared count can't be reached or stays full for a few
+ * seconds, the call goes ahead anyway.
  */
 
 const BASE = "https://runsignup.com/rest";
@@ -43,10 +49,73 @@ function oneAtATime<T>(task: () => Promise<T>): Promise<T> {
   return result;
 }
 
+const SLOT_WAIT_MS = 4000;
+const SLOT_LEASE_MS = 30_000;
+const SLOT_POLL_MS = 150;
+
+type SlotQuery = (kind: "acquire" | "release", token: string, slotId?: number) => Promise<number | null>;
+
+const defaultSlotQuery: SlotQuery = async (kind, token, slotId) => {
+  if (kind === "release") {
+    await db.execute(sql`UPDATE pipeline.rsu_api_request_slots
+      SET lease_token = NULL, lease_until = NULL, updated_at = now()
+      WHERE slot_id = ${slotId} AND lease_token = ${token}`);
+    return null;
+  }
+  const result = await db.execute(sql`UPDATE pipeline.rsu_api_request_slots
+    SET lease_token = ${token}, lease_until = now() + make_interval(secs => ${SLOT_LEASE_MS / 1000}), updated_at = now()
+    WHERE slot_id = (
+      SELECT slot_id FROM pipeline.rsu_api_request_slots
+      WHERE lease_until IS NULL OR lease_until < now()
+      ORDER BY slot_id
+      FOR UPDATE SKIP LOCKED
+      LIMIT 1
+    )
+    RETURNING slot_id`);
+  const row = result.rows[0];
+  return row ? Number(row.slot_id) : null;
+};
+
+let slotQuery: SlotQuery | null = defaultSlotQuery;
+/** Tests only: replace or switch off the shared RunSignup call count. */
+export function setSharedSlotForTests(fn: SlotQuery | null) {
+  slotQuery = fn;
+}
+
+/** Hold one shared slot while `task` runs. Never blocks a call for long, never fails one. */
+async function withSharedSlot<T>(task: () => Promise<T>): Promise<T> {
+  const query = slotQuery;
+  if (!query) return task();
+  const token = `gt-web-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  let slotId: number | null = null;
+  try {
+    const deadline = Date.now() + SLOT_WAIT_MS;
+    for (;;) {
+      slotId = await query("acquire", token);
+      if (slotId !== null || Date.now() >= deadline) break;
+      await new Promise((r) => setTimeout(r, SLOT_POLL_MS));
+    }
+  } catch {
+    slotId = null;
+  }
+  try {
+    return await task();
+  } finally {
+    if (slotId !== null) {
+      try {
+        await query("release", token, slotId);
+      } catch {
+        // The lease expires on its own.
+      }
+    }
+  }
+}
+
 function creds() {
   const apiKey = (process.env.RUNSIGNUP_API_KEY || "").trim();
   const apiSecret = (process.env.RUNSIGNUP_API_SECRET || "").trim();
-  const regToken = (process.env.RUNSIGNUP_API_REG_TOKEN || "").trim();
+  // The CRM project calls the same token RUNSIGNUP_API_REG.
+  const regToken = (process.env.RUNSIGNUP_API_REG_TOKEN || process.env.RUNSIGNUP_API_REG || "").trim();
   const regSecret = (process.env.RUNSIGNUP_API_REG_SECRET || "").trim();
   if (!apiKey || !apiSecret) {
     throw new RunSignupError(
@@ -104,15 +173,17 @@ async function call<T>(method: "GET" | "POST", path: string, query: Query = {}, 
     body = new URLSearchParams(form).toString();
     headers["Content-Type"] = "application/x-www-form-urlencoded";
   }
-  const { status, text } = await oneAtATime(async () => {
-    try {
-      const res = await fetch(url, { method, headers, body, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
-      return { status: res.status, text: await res.text() };
-    } catch (err) {
-      const why = err instanceof Error && err.name === "TimeoutError" ? "timed out" : "network error";
-      throw new RunSignupError(`Could not reach RunSignup (${why}).`);
-    }
-  });
+  const { status, text } = await oneAtATime(() =>
+    withSharedSlot(async () => {
+      try {
+        const res = await fetch(url, { method, headers, body, cache: "no-store", signal: AbortSignal.timeout(TIMEOUT_MS) });
+        return { status: res.status, text: await res.text() };
+      } catch (err) {
+        const why = err instanceof Error && err.name === "TimeoutError" ? "timed out" : "network error";
+        throw new RunSignupError(`Could not reach RunSignup (${why}).`);
+      }
+    }),
+  );
   let data: unknown;
   try {
     data = text ? JSON.parse(text) : {};
@@ -155,8 +226,35 @@ type RsuParticipant = {
   event_id?: number;
   bib_num?: string | number | null;
   age?: number | string | null;
-  user?: { first_name?: string; last_name?: string; gender?: string; email?: string };
+  user?: { first_name?: string; last_name?: string; gender?: string; email?: string; dob?: string };
 };
+
+/** RunSignup dates come as YYYY-MM-DD or MM/DD/YYYY. */
+export function normalizeDob(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const v = value.trim();
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(v);
+  if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+  m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(v);
+  if (m) return `${m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+  return undefined;
+}
+
+/**
+ * RunSignup works a person's age out from their date of birth, so an age fix
+ * on someone who has a date of birth only sticks if the birth year moves.
+ * Keeps the month and day, shifts the year by the difference in age.
+ */
+export function dobForAge(dob: string, currentAge: number, newAge: number): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dob);
+  if (!m || !Number.isInteger(currentAge) || !Number.isInteger(newAge)) return null;
+  const year = Number(m[1]) + (currentAge - newAge);
+  if (year < 1900 || year > new Date().getUTCFullYear()) return null;
+  let day = m[3];
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  if (m[2] === "02" && day === "29" && !leap) day = "28";
+  return `${year}-${m[2]}-${day}`;
+}
 
 function flatten(data: unknown): RsuParticipant[] {
   const groups = Array.isArray(data)
@@ -186,6 +284,7 @@ function toRecord(p: RsuParticipant, events: Map<string, string>): ParticipantRe
     last_name: String(p.user?.last_name ?? ""),
     gender: String(p.user?.gender ?? ""),
     age: Number.isFinite(age) ? age : null,
+    dob: normalizeDob(p.user?.dob),
     email: p.user?.email ? String(p.user.email) : undefined,
   };
 }
@@ -225,79 +324,100 @@ export function parseTime(value: unknown): number {
   return parts.reduce((acc, n) => acc * 60 + n, 0);
 }
 
-type RsuResult = {
-  bib?: string | number;
-  first_name?: string;
-  last_name?: string;
-  gender?: string;
-  age?: number | string | null;
-  chip_time?: string;
-  clock_time?: string;
+type RsuResult = Record<string, unknown>;
+
+type RsuResultSet = {
+  individual_result_set_id?: number;
+  individual_result_set_name?: string;
+  results_headers?: Record<string, string>;
+  results?: RsuResult[];
 };
 
-/** One posted result row, as the award check and the "is it showing yet?" check need it. */
-export type ResultRow = {
-  bib: string;
-  first_name: string;
-  last_name: string;
-  gender: string;
-  age: number | null;
-  chip_seconds: number;
-  clock_seconds: number;
+/** One posted result set: its finishers and the division columns RaceDay Scoring posted with it. */
+export type PostedResultSet = {
+  id: string;
+  name: string;
+  /** Division columns (award categories) as posted: id and name. */
+  divisions: Array<{ id: string; name: string }>;
+  rows: ResultRow[];
 };
 
-/**
- * Posted results for one distance, from the first (main) result set.
- * posted=false when no result set exists yet.
- */
-export async function getResultRows(raceId: string, eventId: string): Promise<{ posted: boolean; rows: ResultRow[] }> {
-  const rows: ResultRow[] = [];
-  let posted = false;
-  const per = 1000;
-  for (let page = 1; page <= 20; page += 1) {
-    const data = await call<{
-      individual_results_sets?: Array<{ results?: RsuResult[] }>;
-    }>("GET", `/race/${encodeURIComponent(raceId)}/results/get-results`, {
-      event_id: eventId,
-      supports_nb: "T",
-      results_per_page: per,
-      page,
-    });
-    const set = data.individual_results_sets?.[0];
-    if (!set) break;
-    posted = true;
-    const batch = set.results ?? [];
-    for (const r of batch) {
-      const bib = r.bib === undefined || r.bib === null ? "" : String(r.bib);
-      if (!bib) continue;
-      const age = r.age === null || r.age === undefined || r.age === "" ? null : Number(r.age);
-      rows.push({
-        bib,
-        first_name: String(r.first_name ?? ""),
-        last_name: String(r.last_name ?? ""),
-        gender: String(r.gender ?? ""),
-        age: Number.isFinite(age) ? age : null,
-        chip_seconds: parseTime(r.chip_time),
-        clock_seconds: parseTime(r.clock_time),
-      });
-    }
-    if (batch.length < per) break;
+const DIVISION_KEY = /^division-(\d+)-placement$/;
+
+/** Turn one page of a RunSignup result set into rows. Exported for tests. */
+export function readResultSet(set: RsuResultSet): PostedResultSet {
+  const divisions: PostedResultSet["divisions"] = [];
+  for (const [key, label] of Object.entries(set.results_headers ?? {})) {
+    const m = DIVISION_KEY.exec(key);
+    if (m) divisions.push({ id: m[1], name: String(label ?? "") });
   }
-  return { posted, rows };
+  const rows: ResultRow[] = [];
+  for (const r of set.results ?? []) {
+    const bib = r.bib === undefined || r.bib === null ? "" : String(r.bib);
+    if (!bib) continue;
+    const age = r.age === null || r.age === undefined || r.age === "" ? null : Number(r.age);
+    const placements: Record<string, number> = {};
+    for (const [key, value] of Object.entries(r)) {
+      const m = DIVISION_KEY.exec(key);
+      if (!m || value === null || value === undefined || value === "") continue;
+      const place = Number(value);
+      if (Number.isInteger(place) && place > 0) placements[m[1]] = place;
+    }
+    rows.push({
+      bib,
+      first_name: String(r.first_name ?? ""),
+      last_name: String(r.last_name ?? ""),
+      gender: String(r.gender ?? ""),
+      age: Number.isFinite(age) ? age : null,
+      chip_seconds: parseTime(r.chip_time),
+      clock_seconds: parseTime(r.clock_time),
+      placements,
+    });
+  }
+  return {
+    id: String(set.individual_result_set_id ?? ""),
+    name: String(set.individual_result_set_name ?? ""),
+    divisions,
+    rows,
+  };
 }
 
-export function toFinishers(rows: ResultRow[], timeField: "chip" | "clock"): Finisher[] {
-  return rows.map((r) => {
-    const primary = timeField === "clock" ? r.clock_seconds : r.chip_seconds;
-    const fallback = timeField === "clock" ? r.chip_seconds : r.clock_seconds;
-    return {
-      id: `bib:${r.bib}`,
-      bib: r.bib,
-      gender: r.gender,
-      age: r.age,
-      seconds: Number.isFinite(primary) ? primary : fallback,
-    };
-  });
+/**
+ * Everything posted for one distance: every result set, every finisher, with
+ * division places. An empty list means no results are posted yet.
+ */
+export async function getPostedResults(raceId: string, eventId: string): Promise<PostedResultSet[]> {
+  const sets = new Map<string, PostedResultSet>();
+  const per = 1000;
+  for (let page = 1; page <= 20; page += 1) {
+    const data = await call<{ individual_results_sets?: RsuResultSet[] }>(
+      "GET",
+      `/race/${encodeURIComponent(raceId)}/results/get-results`,
+      { event_id: eventId, supports_nb: "T", results_per_page: per, page },
+    );
+    const batch = data.individual_results_sets ?? [];
+    if (!batch.length) break;
+    let more = false;
+    for (const raw of batch) {
+      const set = readResultSet(raw);
+      const have = sets.get(set.id);
+      if (!have) sets.set(set.id, set);
+      else have.rows.push(...set.rows);
+      if ((raw.results ?? []).length >= per) more = true;
+    }
+    if (!more) break;
+  }
+  return [...sets.values()];
+}
+
+/** The result set a bib is in; otherwise the first (main) one. */
+export function pickResultSet(sets: PostedResultSet[], bib: string | null): PostedResultSet | null {
+  if (!sets.length) return null;
+  if (bib) {
+    const hit = sets.find((s) => s.rows.some((r) => r.bib === bib));
+    if (hit) return hit;
+  }
+  return sets[0];
 }
 
 /** Every participant in every current event, for the pre-change backup. */
@@ -369,8 +489,10 @@ export type ApplyOutcome = {
 
 function publicView(p: ParticipantRecord | null) {
   if (!p) return null;
-  const { email: _email, ...rest } = p;
+  // Email and date of birth stay out of logs and stored results.
+  const { email: _email, dob: _dob, ...rest } = p;
   void _email;
+  void _dob;
   return rest;
 }
 
@@ -398,8 +520,8 @@ export async function applyToRunSignup(
   if (changes.gender !== undefined) user.gender = changes.gender;
   const participant: Record<string, unknown> = { registration_id: Number(registrationId) };
   if (Object.keys(user).length) participant.user = user;
-  if (changes.age !== undefined) participant.age = changes.age;
-  const wantsEdit = Object.keys(participant).length > 1;
+  const wantsAge = changes.age !== undefined;
+  const wantsEdit = wantsAge || Object.keys(participant).length > 1;
   const wantsSwitch = changes.event_id !== undefined && changes.event_id !== currentEventId;
   if (changes.division !== undefined) manual.push(`Division → ${changes.division}`);
   if (!wantsEdit && !wantsSwitch) {
@@ -408,7 +530,16 @@ export async function applyToRunSignup(
 
   const before = await getByRegistrationId(raceId, registrationId);
   if (!before) throw new RunSignupError(`Registration ${registrationId} was not found in RunSignup.`);
-  const summary = `reg ${registrationId}: ${JSON.stringify({ ...participant, registration_id: undefined, new_event_id: wantsSwitch ? changes.event_id : undefined })}`;
+  if (wantsAge) {
+    // RunSignup derives age from date of birth: move the birth year when there is one.
+    const newDob = before.dob && before.age !== null ? dobForAge(before.dob, before.age, changes.age!) : null;
+    if (newDob) user.dob = newDob;
+    else participant.age = changes.age;
+    if (Object.keys(user).length) participant.user = user;
+  }
+  // What was asked for, without the date of birth.
+  const asked = { ...changes, new_event_id: wantsSwitch ? changes.event_id : undefined, event_id: undefined };
+  const summary = `reg ${registrationId}: ${JSON.stringify(asked)}`;
   // Throws BackupError (and sends nothing) if the backup can't be saved.
   const backup = await saveBackup(await snapshotRace(raceId), summary);
 
@@ -454,7 +585,7 @@ export async function applyToRunSignup(
   const warning = await logChange(raceId, backup, {
     registration_id: Number(registrationId),
     new_registration_id: regId !== registrationId ? Number(regId) : undefined,
-    requested: { ...participant, new_event_id: wantsSwitch ? changes.event_id : undefined },
+    requested: asked,
     before: publicView(before),
     after: publicView(after),
     not_changed: notChanged.length ? notChanged : undefined,

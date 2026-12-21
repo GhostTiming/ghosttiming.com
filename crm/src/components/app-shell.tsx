@@ -28,6 +28,7 @@ export function AppShell({
   googleClientId,
   googleConnections,
   newInquiries,
+  updatesNeedingYou,
   children,
 }: {
   user: CrmUser;
@@ -41,6 +42,7 @@ export function AppShell({
   googleClientId: string;
   googleConnections: GoogleConnectionRow[];
   newInquiries: number | null;
+  updatesNeedingYou: number | null;
   children: ReactNode;
 }) {
   return (
@@ -80,6 +82,9 @@ export function AppShell({
               ...(newInquiries !== null
                 ? [{ href: "/website", label: "Website", badge: newInquiries }]
                 : []),
+              ...(updatesNeedingYou !== null
+                ? [{ href: "/results-updates", label: "Results updates", badge: updatesNeedingYou }]
+                : []),
             ]}
           >
             <HeaderMoreNav
@@ -105,6 +110,7 @@ export function AppShell({
           canAccessGoogle={canAccessGoogle}
           canAccessAdminConsole={canAccessAdminConsole}
           newInquiries={newInquiries}
+          updatesNeedingYou={updatesNeedingYou}
           search={<GlobalSearch />}
         />
       </header>

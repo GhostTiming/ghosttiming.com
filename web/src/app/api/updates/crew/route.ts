@@ -1,12 +1,14 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { requireCrewRequest } from "@/lib/crew-auth";
-import { getRaceById, sanitizeChanges, sanitizeLookup, submitUpdate } from "@/lib/results-updates/engine";
+import { sanitizeChanges, sanitizeLookup, submitUpdate } from "@/lib/results-updates/engine";
 import { handleError, jsonError } from "@/lib/results-updates/http";
+import { crewCanUpdate, getOpenRace } from "@/lib/results-updates/races";
 import { allowHit, clientIp } from "@/lib/results-updates/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const maxDuration = 120;
 
 /** Crew submits a participant fix. Replies with an outcome only, never the participant's details. */
 export async function POST(req: NextRequest) {
@@ -20,10 +22,10 @@ export async function POST(req: NextRequest) {
   const changes = sanitizeChanges(body.changes);
   if (!changes) return jsonError("Enter at least one thing to change (check the age is a number).");
   try {
-    const race = await getRaceById(raceId);
-    if (!race || !race.acceptCrew) return jsonError("This race isn't taking crew updates.", 404);
+    const race = await getOpenRace(raceId);
+    if (!race || !crewCanUpdate(race)) return jsonError("This race isn't taking crew updates.", 404);
     const outcome = await submitUpdate({
-      race,
+      races: [race],
       source: "crew",
       submittedBy: typeof body.submitted_by === "string" ? body.submitted_by : undefined,
       key,

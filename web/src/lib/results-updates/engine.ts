@@ -1,34 +1,35 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { updateRaces, updateRequests } from "@/db/schema";
-import { assessImpact } from "./awards";
-import { markVerifyPending } from "./pending-flag";
+import { updateActions, updateRequests } from "@/db/schema";
+import { assessImpact, divisionsFromCrm, divisionsFromResults } from "./awards";
+import { markWorkDue } from "./pending-flag";
 import { notifyReviewer, sendRunnerConfirmation, siteUrl } from "./notify";
-import { applyToRunSignup, findParticipants, getRace, getResultRows, runsignupWriteEnabled, toFinishers } from "./runsignup";
-import { signConfirmToken } from "./tokens";
+import { getRace as getCrmRace, scoringForEvent, type UpdateRace } from "./races";
 import {
-  DEFAULT_AWARD_CONFIG,
-  type AwardConfig,
-  type Impact,
-  type LookupKey,
-  type ParticipantRecord,
-  type RequestedChanges,
-  type UpdateSource,
-  type UpdateStatus,
-} from "./types";
+  applyToRunSignup,
+  findParticipants,
+  getPostedResults,
+  getRace as getRunSignupRace,
+  pickResultSet,
+  runsignupWriteEnabled,
+} from "./runsignup";
+import { signConfirmToken } from "./tokens";
+import type { AwardSource, Division, Impact, LookupKey, ParticipantRecord, RequestedChanges, ResultRow, UpdateSource, UpdateStatus } from "./types";
 
 /**
  * The one approval engine for results updates.
  *
- * submitUpdate() takes a request from any source, finds the participant,
- * and either queues it for the runner's email confirmation (runners) or
- * routes it straight away (crews). routeRequest() runs the award check:
- * no award change → approved automatically; award change → needs Michelle.
- * Approved requests are written to RunSignup when direct writes are on,
- * otherwise they wait on the review page as an apply list.
+ * submitUpdate() takes a request from any source, finds the participant, and
+ * either queues it for the runner's email confirmation (runners) or routes it
+ * straight away (crews). routeRequest() runs the award check: no award change
+ * → approved automatically and written to RunSignup; award change → waits for
+ * Michelle in the CRM. Her decisions arrive through runAction().
+ *
+ * Every status change is a single conditional UPDATE, so a double click, a
+ * retried request or two servers handling the same thing can't write to
+ * RunSignup twice.
  */
 
-export type UpdateRace = typeof updateRaces.$inferSelect;
 export type UpdateRequest = typeof updateRequests.$inferSelect;
 
 export type SubmitOutcome =
@@ -43,31 +44,15 @@ export type SubmitOutcome =
 const RUNNER_GENERIC =
   "Thanks. If we found your registration, we've emailed a confirmation link to the address on it. Nothing changes until you click it.";
 
+/** A runner's registration gets at most this many confirmation emails a day, and one every few minutes. */
+const RUNNER_EMAILS_PER_DAY = 3;
+const RUNNER_EMAIL_GAP_MS = 5 * 60 * 1000;
+/** A write that has been "in progress" this long was interrupted. */
+const STUCK_APPLY_MS = 5 * 60 * 1000;
+
 function oneLine(v: unknown, max: number): string {
   if (typeof v !== "string") return "";
   return v.replace(/[\u0000-\u001F\u007F<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
-}
-
-export function readAwardConfig(raw: unknown): AwardConfig {
-  const c = (raw && typeof raw === "object" ? raw : {}) as Partial<AwardConfig>;
-  const int = (v: unknown, d: number, lo: number, hi: number) => {
-    const n = Number(v);
-    return Number.isInteger(n) && n >= lo && n <= hi ? n : d;
-  };
-  const brackets = Array.isArray(c.age_brackets)
-    ? c.age_brackets
-        .filter((b): b is [number, number] => Array.isArray(b) && b.length === 2 && b.every((n) => Number.isInteger(n)))
-        .slice(0, 40)
-    : DEFAULT_AWARD_CONFIG.age_brackets;
-  return {
-    overall_depth: int(c.overall_depth, DEFAULT_AWARD_CONFIG.overall_depth, 0, 20),
-    masters_depth: int(c.masters_depth, DEFAULT_AWARD_CONFIG.masters_depth, 0, 20),
-    masters_min_age: int(c.masters_min_age, DEFAULT_AWARD_CONFIG.masters_min_age, 1, 120),
-    age_group_depth: int(c.age_group_depth, DEFAULT_AWARD_CONFIG.age_group_depth, 0, 20),
-    age_brackets: brackets.length ? brackets : DEFAULT_AWARD_CONFIG.age_brackets,
-    overall_in_age_groups: Boolean(c.overall_in_age_groups),
-    time_field: c.time_field === "clock" ? "clock" : "chip",
-  };
 }
 
 /** Clean what a submitter typed. Returns null when nothing usable was asked for. */
@@ -107,7 +92,7 @@ export function sanitizeLookup(raw: unknown): LookupKey | null {
 }
 
 /** Drop fields that already match the registration. */
-function onlyRealChanges(changes: RequestedChanges, p: ParticipantRecord): RequestedChanges {
+export function onlyRealChanges(changes: RequestedChanges, p: ParticipantRecord): RequestedChanges {
   const out: RequestedChanges = { ...changes };
   const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
   if (out.first_name !== undefined && same(out.first_name, p.first_name)) delete out.first_name;
@@ -118,7 +103,7 @@ function onlyRealChanges(changes: RequestedChanges, p: ParticipantRecord): Reque
   return out;
 }
 
-/** The registration's current values for the fields being changed (reviewer only). */
+/** The registration's current values for the fields being changed (reviewer only; no email, no date of birth). */
 function snapshotBefore(p: ParticipantRecord) {
   return {
     bib: p.bib,
@@ -131,26 +116,44 @@ function snapshotBefore(p: ParticipantRecord) {
   };
 }
 
-export async function getRaceByCode(code: string): Promise<UpdateRace | null> {
-  const rows = await db.select().from(updateRaces).where(eq(updateRaces.code, code)).limit(1);
+async function loadRequest(id: string): Promise<UpdateRequest | null> {
+  const rows = await db.select().from(updateRequests).where(eq(updateRequests.id, id)).limit(1);
   return rows[0] ?? null;
 }
 
-export async function getRaceById(id: string): Promise<UpdateRace | null> {
-  const rows = await db.select().from(updateRaces).where(eq(updateRaces.id, id)).limit(1);
-  return rows[0] ?? null;
+/** Has this registration been sent too many confirmation emails lately? */
+async function runnerEmailAllowed(providerRaceId: string, registrationId: string, now: Date): Promise<boolean> {
+  const recent = await db
+    .select({ createdAt: updateRequests.createdAt })
+    .from(updateRequests)
+    .where(
+      and(
+        eq(updateRequests.providerRaceId, providerRaceId),
+        eq(updateRequests.registrationId, registrationId),
+        eq(updateRequests.source, "runner"),
+        gt(updateRequests.createdAt, new Date(now.getTime() - 24 * 60 * 60 * 1000)),
+      ),
+    )
+    .orderBy(desc(updateRequests.createdAt))
+    .limit(RUNNER_EMAILS_PER_DAY);
+  if (recent.length >= RUNNER_EMAILS_PER_DAY) return false;
+  return !recent[0] || now.getTime() - recent[0].createdAt.getTime() >= RUNNER_EMAIL_GAP_MS;
 }
 
 export async function submitUpdate(input: {
-  race: UpdateRace;
+  /** The booked race. For a runner link shared by two bookings, pass every candidate. */
+  races: UpdateRace[];
   source: UpdateSource;
   submittedBy?: string;
   key: LookupKey;
   changes: RequestedChanges;
   note?: string;
 }): Promise<SubmitOutcome> {
-  const { race, source } = input;
-  const matches = await findParticipants(race.providerRaceId, input.key);
+  const { source } = input;
+  const first = input.races[0];
+  if (!first?.providerRaceId) return { kind: "not_found", message: "This race isn't taking updates." };
+  const providerRaceId = first.providerRaceId;
+  const matches = await findParticipants(providerRaceId, input.key);
 
   if (source === "runner") {
     // Runners never learn whether a bib or name matched.
@@ -158,12 +161,15 @@ export async function submitUpdate(input: {
   } else if (matches.length === 0) {
     return { kind: "not_found", message: "No registration matches that. Check the bib, or try first and last name." };
   } else if (matches.length > 1) {
-    return { kind: "ambiguous", message: `${matches.length} registrations match that name. Use the bib number instead.` };
+    return { kind: "ambiguous", message: "More than one registration matches that name. Use the bib number instead." };
   }
 
   const p = matches[0];
+  // Two bookings can share one RunSignup race (Saturday 5K, Sunday half): file it under the one with this distance.
+  const race = input.races.find((r) => r.distances.some((d) => d.providerEventId === p.event_id)) ?? first;
+
   if (input.changes.event_id !== undefined) {
-    const { events } = await getRace(race.providerRaceId);
+    const { events } = await getRunSignupRace(providerRaceId);
     if (!events.some((e) => e.event_id === input.changes.event_id)) {
       return source === "runner"
         ? { kind: "awaiting_email", message: RUNNER_GENERIC }
@@ -177,18 +183,25 @@ export async function submitUpdate(input: {
       : { kind: "no_change", message: "Nothing to change: the registration already has that." };
   }
 
+  if (source === "runner" && !(await runnerEmailAllowed(providerRaceId, p.registration_id, new Date()))) {
+    return { kind: "awaiting_email", message: RUNNER_GENERIC };
+  }
+
   const [row] = await db
     .insert(updateRequests)
     .values({
-      raceId: race.id,
+      occurrenceId: race.occurrenceId,
+      raceName: race.name,
+      provider: "runsignup",
+      providerRaceId,
       source,
-      submittedBy: input.submittedBy ? oneLine(input.submittedBy, 60) : null,
+      submittedBy: input.submittedBy ? oneLine(input.submittedBy, 60) || null : null,
       lookupKey: input.key,
       registrationId: p.registration_id,
       providerEventId: p.event_id,
       requested: changes,
       before: snapshotBefore(p),
-      note: input.note ? oneLine(input.note, 500) : null,
+      note: input.note ? oneLine(input.note, 500) || null : null,
       status: source === "runner" ? "awaiting_email" : "needs_review",
     })
     .returning();
@@ -203,65 +216,99 @@ export async function submitUpdate(input: {
 
 /** Runner clicked the email link. */
 export async function confirmRunnerRequest(requestId: string): Promise<SubmitOutcome> {
-  const rows = await db.select().from(updateRequests).where(eq(updateRequests.id, requestId)).limit(1);
-  const row = rows[0];
-  if (!row) return { kind: "not_found", message: "This link is no longer valid." };
-  if (row.status !== "awaiting_email") {
+  const claimed = await db
+    .update(updateRequests)
+    .set({ confirmedAt: new Date(), status: "needs_review" })
+    .where(and(eq(updateRequests.id, requestId), eq(updateRequests.status, "awaiting_email")))
+    .returning({ id: updateRequests.id });
+  if (!claimed.length) {
+    const row = await loadRequest(requestId);
+    if (!row) return { kind: "not_found", message: "This link is no longer valid." };
     return { kind: "no_change", message: "This request was already confirmed. Thanks!" };
   }
-  await db.update(updateRequests).set({ confirmedAt: new Date(), status: "needs_review" }).where(eq(updateRequests.id, row.id));
-  return routeRequest(row.id);
+  return routeRequest(requestId);
 }
 
-function describeChanges(c: RequestedChanges, eventNames?: Map<string, string>): string {
+export function describeChanges(c: RequestedChanges): string {
   const parts: string[] = [];
   if (c.first_name !== undefined || c.last_name !== undefined) {
     parts.push(`name → ${[c.first_name, c.last_name].filter(Boolean).join(" ")}`);
   }
   if (c.age !== undefined) parts.push(`age → ${c.age}`);
   if (c.gender !== undefined) parts.push(`gender → ${c.gender}`);
-  if (c.event_id !== undefined) parts.push(`distance → ${eventNames?.get(c.event_id) ?? c.event_id}`);
+  if (c.event_id !== undefined) parts.push("distance change");
   if (c.division !== undefined) parts.push(`division → ${c.division}`);
   return parts.join(", ");
 }
 
+/**
+ * Read the race's award categories and check the change against them.
+ * Categories come from the posted results; the CRM's scoring setup fills in
+ * how many places win, and stands in when results carry no divisions.
+ */
+export async function checkAwards(input: {
+  race: UpdateRace | null;
+  providerRaceId: string;
+  providerEventId: string | null;
+  bib: string | null;
+  changes: RequestedChanges;
+}): Promise<Impact> {
+  const { changes } = input;
+  let rows: ResultRow[] = [];
+  let divisions: Division[] = [];
+  let source: AwardSource = "none";
+  let posted = false;
+  if ((changes.age !== undefined || changes.gender !== undefined) && input.providerEventId) {
+    const sets = await getPostedResults(input.providerRaceId, input.providerEventId);
+    const set = pickResultSet(sets, input.bib);
+    if (set) {
+      posted = true;
+      rows = set.rows;
+      const crm = input.race ? scoringForEvent(input.race, input.providerEventId) : null;
+      divisions = divisionsFromResults(set.divisions, rows, crm);
+      if (divisions.length) source = "posted_results";
+      else if (crm) {
+        const built = divisionsFromCrm(rows, crm);
+        rows = built.rows;
+        divisions = built.divisions;
+        if (divisions.length) source = "crm_scoring";
+      }
+    }
+  }
+  return assessImpact({ rows, divisions, source, bib: input.bib, changes, resultsPosted: posted });
+}
+
 /** Award check, then approve automatically or send to Michelle. */
 export async function routeRequest(requestId: string): Promise<SubmitOutcome> {
-  const rows = await db.select().from(updateRequests).where(eq(updateRequests.id, requestId)).limit(1);
-  const row = rows[0];
+  const row = await loadRequest(requestId);
   if (!row) return { kind: "not_found", message: "Request not found." };
-  const race = await getRaceById(row.raceId);
-  if (!race) return { kind: "not_found", message: "Race not found." };
-  const config = readAwardConfig(race.awardConfig);
+  if (row.status !== "needs_review") return { kind: "no_change", message: "This request was already handled." };
   const changes = row.requested as RequestedChanges;
   const before = (row.before ?? {}) as { bib?: string };
 
   let impact: Impact;
   try {
-    let results: Awaited<ReturnType<typeof getResultRows>> = { posted: false, rows: [] };
-    if ((changes.age !== undefined || changes.gender !== undefined) && row.providerEventId) {
-      results = await getResultRows(race.providerRaceId, row.providerEventId);
-    }
-    impact = assessImpact({
-      finishers: toFinishers(results.rows, config.time_field),
-      config,
-      targetId: before.bib ? `bib:${before.bib}` : null,
+    impact = await checkAwards({
+      race: await getCrmRace(row.occurrenceId),
+      providerRaceId: row.providerRaceId,
+      providerEventId: row.providerEventId,
+      bib: before.bib || null,
       changes,
-      resultsPosted: results.posted,
     });
   } catch (err) {
     // Could not read results: be safe and send it to Michelle.
     impact = {
       affects_awards: true,
-      reasons: [`Could not check results (${err instanceof Error ? err.message : "error"}). Sent for review.`],
-      changed_slots: [],
+      reasons: [`Could not check the results (${err instanceof Error ? err.message : "error"}), so this was sent for review.`],
       results_posted: false,
+      award_source: "none",
+      categories: [],
     };
   }
 
   if (impact.affects_awards) {
-    await db.update(updateRequests).set({ impact, status: "needs_review" }).where(eq(updateRequests.id, row.id));
-    await notifyReviewer(`Results update needs you: ${race.name}`, [
+    await db.update(updateRequests).set({ impact }).where(and(eq(updateRequests.id, row.id), eq(updateRequests.status, "needs_review")));
+    await notifyReviewer(`Results update needs you: ${row.raceName}`, [
       `${row.source === "crew" ? `Crew${row.submittedBy ? ` (${row.submittedBy})` : ""}` : "Runner (email confirmed)"} asked: ${describeChanges(changes)}`,
       `Bib ${before.bib || "?"}`,
       ...impact.reasons,
@@ -276,10 +323,12 @@ export async function routeRequest(requestId: string): Promise<SubmitOutcome> {
     };
   }
 
-  await db
+  const approved = await db
     .update(updateRequests)
     .set({ impact, status: "approved", decidedBy: "auto", decidedAt: new Date() })
-    .where(eq(updateRequests.id, row.id));
+    .where(and(eq(updateRequests.id, row.id), eq(updateRequests.status, "needs_review")))
+    .returning({ id: updateRequests.id });
+  if (!approved.length) return { kind: "no_change", message: "This request was already handled." };
   const applied = await tryApply(row.id);
   if (applied === "applied") {
     return {
@@ -289,44 +338,52 @@ export async function routeRequest(requestId: string): Promise<SubmitOutcome> {
   }
   return {
     kind: "approved",
-    message: "Approved automatically (no award changes). It will show in results after the next update.",
+    message: "Approved (no award changes). It's on the timer's list and will show in results once it's entered.",
   };
 }
 
-/** Write an approved request to RunSignup, if direct writes are on. */
+/**
+ * Write an approved request to RunSignup, if direct writes are on.
+ * Claims the request first (approved → applying), so it can only be written once.
+ */
 export async function tryApply(requestId: string): Promise<"applied" | "waiting" | "failed"> {
   if (!runsignupWriteEnabled()) return "waiting";
-  const rows = await db.select().from(updateRequests).where(eq(updateRequests.id, requestId)).limit(1);
-  const row = rows[0];
-  if (!row || row.status !== "approved" || !row.registrationId || !row.providerEventId) return "waiting";
-  const race = await getRaceById(row.raceId);
-  if (!race) return "failed";
+  const claimed = await db
+    .update(updateRequests)
+    .set({ status: "applying", applyStartedAt: new Date() })
+    .where(and(eq(updateRequests.id, requestId), eq(updateRequests.status, "approved")))
+    .returning();
+  const row = claimed[0];
+  if (!row) return "waiting";
   const changes = (row.finalChanges ?? row.requested) as RequestedChanges;
   const before = (row.before ?? {}) as { bib?: string };
+  const finish = (set: Partial<typeof updateRequests.$inferInsert>) =>
+    db.update(updateRequests).set(set).where(and(eq(updateRequests.id, row.id), eq(updateRequests.status, "applying")));
   const failed = async (message: string, applyResult: unknown) => {
-    await db.update(updateRequests).set({ status: "apply_failed", applyResult }).where(eq(updateRequests.id, row.id));
-    await notifyReviewer(`Results update could not be written: ${race.name}`, [
+    await finish({ status: "apply_failed", applyResult });
+    await notifyReviewer(`Results update could not be written: ${row.raceName}`, [
       `Bib ${before.bib || "?"}: ${describeChanges(changes)}`,
       message,
       "Open the review page to retry or make the change by hand.",
     ]);
     return "failed" as const;
   };
+  if (!row.registrationId || !row.providerEventId) return failed("The registration could not be identified.", { ok: false });
   try {
-    const outcome = await applyToRunSignup(race.providerRaceId, row.registrationId, changes, row.providerEventId);
+    const outcome = await applyToRunSignup(row.providerRaceId, row.registrationId, changes, row.providerEventId);
     if (!outcome.ok) return failed(outcome.message, outcome);
     const fullyDone = !outcome.manual?.length;
-    await db
-      .update(updateRequests)
-      .set({
-        applyResult: outcome,
-        registrationId: outcome.new_registration_id ?? row.registrationId,
-        status: fullyDone ? "applied" : "approved",
-        appliedAt: fullyDone ? new Date() : null,
-        verifyStatus: fullyDone ? "waiting" : null,
-      })
-      .where(eq(updateRequests.id, row.id));
-    if (fullyDone) await markVerifyPending();
+    const now = new Date();
+    await finish({
+      applyResult: outcome,
+      registrationId: outcome.new_registration_id ?? row.registrationId,
+      // A part that has to be done by hand (division) keeps it on the do-by-hand list.
+      status: fullyDone ? "applied" : "approved",
+      appliedAt: fullyDone ? now : null,
+      verifyStatus: fullyDone ? "waiting" : null,
+      verifyNextAt: fullyDone ? now : null,
+    });
+    if (fullyDone) await markWorkDue(now);
     return fullyDone ? "applied" : "waiting";
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -335,62 +392,135 @@ export async function tryApply(requestId: string): Promise<"applied" | "waiting"
 }
 
 export type ReviewAction = "approve" | "reject" | "mark_applied" | "retry_apply";
+const REVIEW_ACTIONS: ReviewAction[] = ["approve", "reject", "mark_applied", "retry_apply"];
 
-/** Michelle's decision on the review page. */
+/** Michelle's decision from the CRM review page. */
 export async function decide(
   requestId: string,
   action: ReviewAction,
-  opts: { finalChanges?: RequestedChanges | null; note?: string } = {},
+  opts: { actor: string; finalChanges?: RequestedChanges | null; note?: string },
 ): Promise<{ ok: boolean; status?: UpdateStatus; error?: string }> {
-  const rows = await db.select().from(updateRequests).where(eq(updateRequests.id, requestId)).limit(1);
-  const row = rows[0];
+  const row = await loadRequest(requestId);
   if (!row) return { ok: false, error: "Request not found." };
-  const note = opts.note ? oneLine(opts.note, 500) : row.reviewerNote;
+  const note = opts.note ? oneLine(opts.note, 500) || row.reviewerNote : row.reviewerNote;
+  const actor = oneLine(opts.actor, 80) || "reviewer";
+  const now = new Date();
+  const already = { ok: false, error: `This request is already ${row.status.replace(/_/g, " ")}.` };
 
   if (action === "approve" || action === "reject") {
-    if (!["needs_review", "awaiting_email"].includes(row.status)) {
-      return { ok: false, error: `This request is already ${row.status.replace("_", " ")}.` };
-    }
-    await db
+    const moved = await db
       .update(updateRequests)
       .set({
         status: action === "approve" ? "approved" : "rejected",
-        decidedBy: "michelle",
-        decidedAt: new Date(),
+        decidedBy: actor,
+        decidedAt: now,
         reviewerNote: note,
         finalChanges: action === "approve" ? (opts.finalChanges ?? null) : null,
       })
-      .where(eq(updateRequests.id, row.id));
+      .where(and(eq(updateRequests.id, row.id), inArray(updateRequests.status, ["needs_review", "awaiting_email"])))
+      .returning({ id: updateRequests.id });
+    if (!moved.length) return already;
     if (action === "approve") await tryApply(row.id);
   } else if (action === "mark_applied") {
-    if (!["approved", "apply_failed"].includes(row.status)) return { ok: false, error: "Only approved requests can be marked done." };
-    await db
+    const moved = await db
       .update(updateRequests)
-      .set({ status: "applied", appliedAt: new Date(), reviewerNote: note, verifyStatus: "waiting" })
-      .where(eq(updateRequests.id, row.id));
-    await markVerifyPending();
+      .set({ status: "applied", appliedAt: now, reviewerNote: note, verifyStatus: "waiting", verifyNextAt: now })
+      .where(and(eq(updateRequests.id, row.id), inArray(updateRequests.status, ["approved", "apply_failed"])))
+      .returning({ id: updateRequests.id });
+    if (!moved.length) return { ok: false, error: "Only approved requests can be marked done." };
+    await markWorkDue(now);
   } else if (action === "retry_apply") {
-    if (row.status !== "apply_failed") return { ok: false, error: "Only failed writes can be retried." };
-    await db.update(updateRequests).set({ status: "approved" }).where(eq(updateRequests.id, row.id));
+    const moved = await db
+      .update(updateRequests)
+      .set({ status: "approved" })
+      .where(and(eq(updateRequests.id, row.id), eq(updateRequests.status, "apply_failed")))
+      .returning({ id: updateRequests.id });
+    if (!moved.length) return { ok: false, error: "Only failed writes can be retried." };
     await tryApply(row.id);
   }
-  const after = await db.select({ status: updateRequests.status }).from(updateRequests).where(eq(updateRequests.id, row.id));
-  return { ok: true, status: after[0]?.status as UpdateStatus };
+  const after = await loadRequest(row.id);
+  return { ok: true, status: after?.status as UpdateStatus };
 }
 
-/** Requests for the review page, newest first. */
-export async function listRequests(statuses: UpdateStatus[], limit = 200) {
-  return db
-    .select({ request: updateRequests, raceName: updateRaces.name, raceProviderId: updateRaces.providerRaceId })
-    .from(updateRequests)
-    .innerJoin(updateRaces, eq(updateRequests.raceId, updateRaces.id))
-    .where(inArray(updateRequests.status, statuses))
-    .orderBy(desc(updateRequests.createdAt))
-    .limit(limit);
+/**
+ * Run one decision queued by the CRM. Claims it first, so it runs once however
+ * many times it is asked for.
+ */
+export async function runAction(actionId: string): Promise<{ ok: boolean; status?: UpdateStatus; error?: string; skipped?: boolean }> {
+  const claimed = await db
+    .update(updateActions)
+    .set({ processedAt: new Date() })
+    .where(and(eq(updateActions.id, actionId), isNull(updateActions.processedAt)))
+    .returning();
+  const action = claimed[0];
+  if (!action) return { ok: true, skipped: true };
+  let result: { ok: boolean; status?: UpdateStatus; error?: string };
+  try {
+    if (!REVIEW_ACTIONS.includes(action.action as ReviewAction)) {
+      result = { ok: false, error: "Unknown action." };
+    } else {
+      const payload = (action.payload ?? {}) as { final_changes?: unknown; note?: unknown };
+      const finalChanges = payload.final_changes ? sanitizeChanges(payload.final_changes) : null;
+      if (payload.final_changes && !finalChanges) {
+        result = { ok: false, error: "The edited values weren't valid (check the age is a number)." };
+      } else {
+        result = await decide(action.requestId, action.action as ReviewAction, {
+          actor: action.actor,
+          finalChanges,
+          note: typeof payload.note === "string" ? payload.note : undefined,
+        });
+      }
+    }
+  } catch (err) {
+    console.error("[results-updates] action failed", err instanceof Error ? err.message : err);
+    result = { ok: false, error: "Something went wrong running this. Check the request before trying again." };
+  }
+  await db.update(updateActions).set({ result }).where(eq(updateActions.id, action.id));
+  return result;
 }
 
-export async function listRaces(filter?: { acceptCrew?: boolean }) {
-  const q = db.select().from(updateRaces);
-  const rows = filter?.acceptCrew ? await q.where(and(eq(updateRaces.acceptCrew, true))) : await q;
-  return rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+/** Cron: run decisions the CRM queued but could not hand over (site was unreachable). */
+export async function runQueuedActions(now = new Date()): Promise<number> {
+  const waiting = await db
+    .select({ id: updateActions.id })
+    .from(updateActions)
+    .where(and(isNull(updateActions.processedAt), lt(updateActions.createdAt, new Date(now.getTime() - 20_000))))
+    .orderBy(updateActions.createdAt)
+    .limit(25);
+  for (const a of waiting) await runAction(a.id);
+  return waiting.length;
+}
+
+/**
+ * Cron: a write that never finished (the server stopped mid-way) is marked
+ * failed and Michelle is told to check RunSignup before retrying, because the
+ * change may or may not have gone through.
+ */
+export async function failStuckApplies(now = new Date()): Promise<number> {
+  const stuck = await db
+    .update(updateRequests)
+    .set({
+      status: "apply_failed",
+      applyResult: { ok: false, message: "The write was interrupted. Check this person in RunSignup before retrying: the change may already be there." },
+    })
+    .where(and(eq(updateRequests.status, "applying"), lt(updateRequests.applyStartedAt, new Date(now.getTime() - STUCK_APPLY_MS))))
+    .returning({ raceName: updateRequests.raceName, before: updateRequests.before });
+  for (const r of stuck) {
+    const bib = (r.before as { bib?: string } | null)?.bib;
+    await notifyReviewer(`Results update was interrupted: ${r.raceName}`, [
+      `Bib ${bib || "?"}: the write to RunSignup did not finish.`,
+      "Check this person in RunSignup before retrying. The change may already be there.",
+    ]);
+  }
+  return stuck.length;
+}
+
+/** How many unprocessed decisions and unfinished writes exist (cron uses this to decide when to look again). */
+export async function hasOpenWork(): Promise<boolean> {
+  const result = await db.execute(sql`
+    SELECT (
+      EXISTS (SELECT 1 FROM update_actions WHERE processed_at IS NULL)
+      OR EXISTS (SELECT 1 FROM update_requests WHERE status = 'applying')
+    ) AS open`);
+  return Boolean(result.rows[0]?.open);
 }

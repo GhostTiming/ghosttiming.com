@@ -1,33 +1,45 @@
 import { getCache } from "@vercel/functions";
 
 /**
- * Keeps the every-minute verify cron from waking the Neon database when there is
- * nothing to check. Set when a change is written to RunSignup; cleared when a
- * check finds nothing left to verify. The cache is not durable, so the cron
- * also checks the database once an hour regardless.
+ * Keeps the every-minute cron from touching the database when nothing is due.
+ * Holds the time the next piece of work is due (a check that a change shows in
+ * posted results). Set to "now" when a change is written; moved forward by the
+ * cron to the next check it has scheduled; removed when nothing is left.
+ * The cache is not durable, so the cron also checks the database every ten
+ * minutes regardless.
  */
-const KEY = "results-updates:v1:verify-pending";
+const KEY = "results-updates:v2:next-due";
 const TTL_SEC = 60 * 60 * 24 * 15;
 
-export async function markVerifyPending(): Promise<void> {
+/** Something needs checking at `when` (default: now). Only ever moves the time earlier. */
+export async function markWorkDue(when: Date = new Date()): Promise<void> {
   try {
-    await getCache().set(KEY, Date.now(), { ttl: TTL_SEC });
+    const cache = getCache();
+    const current = Number(await cache.get(KEY));
+    if (Number.isFinite(current) && current > 0 && current <= when.getTime()) return;
+    await cache.set(KEY, when.getTime(), { ttl: TTL_SEC });
   } catch {
-    // Hourly database check covers a missed flag.
+    // The ten-minute database check covers a missed flag.
   }
 }
 
-export async function verifyMaybePending(): Promise<boolean> {
+/** Is any work due now? True when unsure. */
+export async function workMaybeDue(now: Date = new Date()): Promise<boolean> {
   try {
-    return Boolean(await getCache().get(KEY));
+    const value = await getCache().get(KEY);
+    if (value === undefined || value === null) return false;
+    const due = Number(value);
+    return !Number.isFinite(due) || due <= now.getTime();
   } catch {
     return true;
   }
 }
 
-export async function clearVerifyPending(): Promise<void> {
+/** After a run: when the next check is due, or null when nothing is waiting. */
+export async function setNextWorkDue(when: Date | null): Promise<void> {
   try {
-    await getCache().delete(KEY);
+    if (when) await getCache().set(KEY, when.getTime(), { ttl: TTL_SEC });
+    else await getCache().delete(KEY);
   } catch {
     // ignore
   }

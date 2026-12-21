@@ -116,41 +116,33 @@ export const creationIpHour = pgTable(
 );
 
 /**
- * Results updates: races open for participant fixes from crews and runners.
- * One row per RunSignup race. award_config drives the "does this change an award?" check.
+ * Results updates. Races are NOT stored here: every race with a live booking in
+ * the CRM (crm.bookings) takes updates automatically. This table only holds the
+ * one thing Michelle can override per race: pausing it.
+ * occurrence_id is crm.event_occurrences.id.
  */
-export const updateRaces = pgTable(
-  "update_races",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    /** Short public code used in the runner link: /results/update/<code>. */
-    code: text("code").notNull().unique(),
-    provider: text("provider").notNull().default("runsignup"),
-    providerRaceId: text("provider_race_id").notNull(),
-    name: text("name").notNull(),
-    awardConfig: jsonb("award_config").notNull(),
-    acceptCrew: boolean("accept_crew").notNull().default(false),
-    acceptRunners: boolean("accept_runners").notNull().default(false),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => ({
-    providerRaceIdx: index("update_races_provider_race_idx").on(t.provider, t.providerRaceId),
-  }),
-);
+export const updateRaceSettings = pgTable("update_race_settings", {
+  occurrenceId: uuid("occurrence_id").primaryKey(),
+  paused: boolean("paused").notNull().default(false),
+  updatedBy: text("updated_by"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 /**
  * One participant update request. Statuses:
- * awaiting_email (runner has not clicked the link yet), needs_review, approved,
- * rejected, applied, apply_failed.
+ * awaiting_email (runner has not clicked the link yet), needs_review, approved
+ * (waiting to be written, or on the do-by-hand list), applying (being written
+ * right now), applied, apply_failed, rejected.
  */
 export const updateRequests = pgTable(
   "update_requests",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    raceId: uuid("race_id")
-      .notNull()
-      .references(() => updateRaces.id, { onDelete: "cascade" }),
+    /** crm.event_occurrences.id of the booked race this belongs to. */
+    occurrenceId: uuid("occurrence_id").notNull(),
+    raceName: text("race_name").notNull(),
+    provider: text("provider").notNull().default("runsignup"),
+    providerRaceId: text("provider_race_id").notNull(),
     source: text("source").notNull(),
     submittedBy: text("submitted_by"),
     lookupKey: jsonb("lookup_key").notNull(),
@@ -170,6 +162,8 @@ export const updateRequests = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
+    /** When the write to RunSignup started (status applying). */
+    applyStartedAt: timestamp("apply_started_at", { withTimezone: true }),
     appliedAt: timestamp("applied_at", { withTimezone: true }),
     /**
      * After a write to RunSignup: waiting (not seen in posted results yet), alerted
@@ -178,11 +172,41 @@ export const updateRequests = pgTable(
      */
     verifyStatus: text("verify_status"),
     verifyCheckedAt: timestamp("verify_checked_at", { withTimezone: true }),
+    /** Earliest time the next "is it showing yet?" check should run (checks back off). */
+    verifyNextAt: timestamp("verify_next_at", { withTimezone: true }),
     verifiedAt: timestamp("verified_at", { withTimezone: true }),
   },
   (t) => ({
     statusIdx: index("update_requests_status_idx").on(t.status, t.createdAt.desc()),
-    raceIdx: index("update_requests_race_idx").on(t.raceId, t.createdAt.desc()),
-    verifyIdx: index("update_requests_verify_idx").on(t.verifyStatus, t.appliedAt),
+    occurrenceIdx: index("update_requests_occurrence_idx").on(t.occurrenceId, t.createdAt.desc()),
+    verifyIdx: index("update_requests_verify_idx").on(t.verifyStatus, t.verifyNextAt),
+    registrationIdx: index("update_requests_registration_idx").on(t.providerRaceId, t.registrationId, t.createdAt.desc()),
+  }),
+);
+
+/**
+ * Decisions made on the CRM review page. The CRM (a separate app on the same
+ * database) inserts a row, then asks this site to run it; the cron also picks
+ * up anything left unprocessed. Only something that can write to the database
+ * can create a decision, so the "run it" endpoint needs no password.
+ * action: approve | reject | mark_applied | retry_apply.
+ */
+export const updateActions = pgTable(
+  "update_actions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    requestId: uuid("request_id")
+      .notNull()
+      .references(() => updateRequests.id, { onDelete: "cascade" }),
+    action: text("action").notNull(),
+    payload: jsonb("payload"),
+    /** Who decided (CRM user's name or email). */
+    actor: text("actor").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+    result: jsonb("result"),
+  },
+  (t) => ({
+    pendingIdx: index("update_actions_pending_idx").on(t.processedAt, t.createdAt),
   }),
 );
