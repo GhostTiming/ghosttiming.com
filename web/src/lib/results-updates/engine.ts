@@ -240,9 +240,9 @@ export async function submitUpdate(input: {
     return fileUnverified(input, "A registration matched, but it already has the details that were asked for, so there was nothing to change.");
   }
 
-  if (source === "runner" && !(await runnerEmailAllowed(providerRaceId, p.registration_id, new Date()))) {
-    return { kind: "awaiting_email", message: RUNNER_GENERIC };
-  }
+  // Confirmation links are capped per registration so nobody's inbox can be flooded. Past the cap the
+  // request is not dropped: it skips the link and waits for Michelle, who can approve it as usual.
+  const overLimit = source === "runner" && !(await runnerEmailAllowed(providerRaceId, p.registration_id, new Date()));
 
   const [row] = await db
     .insert(updateRequests)
@@ -259,9 +259,38 @@ export async function submitUpdate(input: {
       requested: changes,
       before: snapshotBefore(p, moveTo),
       note: input.note ? oneLine(input.note, 500) || null : null,
-      status: source === "runner" ? "awaiting_email" : "needs_review",
+      status: source === "runner" && !overLimit ? "awaiting_email" : "needs_review",
+      ...(overLimit
+        ? {
+            impact: {
+              affects_awards: true,
+              reasons: [
+                "Not confirmed by the runner: this registration was already sent a confirmation link in the last few minutes, or 3 today, so no new link went out.",
+                "Approve it to make the change, or reject it.",
+              ],
+              results_posted: false,
+              award_source: "none",
+              categories: [],
+            } satisfies Impact,
+          }
+        : {}),
     })
     .returning();
+
+  if (overLimit) {
+    await notifyReviewer(`Unconfirmed update needs approval: ${race.name}`, [
+      `A runner entered ${lookupWords(input.key)} and asked: ${describeChanges(changes)}`,
+      "It matched a registration, but that registration has already been sent the most confirmation links allowed for now, so no link went out and the runner did not confirm it.",
+      input.contactEmail ? `Their email: ${input.contactEmail}` : "",
+      "Nothing was changed. It is waiting under Needs you on the review page.",
+    ].filter(Boolean));
+    return {
+      kind: "awaiting_email",
+      message: ownEmail
+        ? "We found your registration and have your request. You've sent a few updates already, so this one went straight to the timing team to review. There is no link to click this time."
+        : RUNNER_GENERIC,
+    };
+  }
 
   if (source === "runner") {
     const token = await signConfirmToken(row.id);
