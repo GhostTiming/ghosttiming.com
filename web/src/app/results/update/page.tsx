@@ -48,7 +48,9 @@ export default async function RunnerUpdateStartPage({ searchParams }: { searchPa
     console.error("[results-updates] could not list races", err instanceof Error ? err.message : err);
   }
   const codes = choices.map((c) => c.code);
-  const asked = typeof searchParams.race === "string" && codes.includes(searchParams.race) ? searchParams.race : null;
+  // A link that names its race (the results pages on getrunvibes.com do) opens that race's form directly,
+  // even when the race list above could not be read; the form has its own catch-all if the race can't be loaded.
+  const asked = typeof searchParams.race === "string" && /^\d{1,9}$/.test(searchParams.race) ? searchParams.race : null;
   const detected = asked ?? detectRace(codes, headers().get("referer"));
   return <RunnerUpdateStart choices={choices} detected={detected} />;
 }
