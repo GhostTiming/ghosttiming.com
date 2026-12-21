@@ -6,6 +6,7 @@ import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { getPool } from "@/db";
 import { requireAdminConsole } from "@/lib/auth/server";
 import {
+  INFO_ASK_OPTIONS,
   actionsForStatus,
   awardSourceLabel,
   countUpdatesByTab,
@@ -97,6 +98,23 @@ function DecisionButton({
   );
 }
 
+/** Tick boxes for the things Michelle most often needs from a runner. */
+function AskBoxes() {
+  return (
+    <fieldset className="mt-3">
+      <legend className="text-xs text-slate-500">Need more from the runner? Tick what to ask for, then press Ask for more info.</legend>
+      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+        {INFO_ASK_OPTIONS.map((option) => (
+          <label key={option.key} className="flex items-center gap-1.5 text-sm text-slate-800">
+            <input type="checkbox" name={`ask_${option.key}`} />
+            {option.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 function RequestCard({ request, tab }: { request: UpdateRequestRow; tab: UpdateTab }) {
   const changes = request.finalChanges ?? request.requested ?? {};
   const lines = describeUpdate(changes, request.before);
@@ -107,6 +125,9 @@ function RequestCard({ request, tab }: { request: UpdateRequestRow; tab: UpdateT
   const key = request.lookupKey;
   const typed = [[key?.first_name, key?.last_name].filter(Boolean).join(" "), key?.bib ? `bib ${key.bib}` : ""].filter(Boolean).join(", ");
   const manual = request.applyResult?.manual ?? [];
+  const canAsk = actions.includes("request_info") && request.source === "runner" && Boolean(key?.contact_email);
+  const proofUrl = key?.proof_url ?? "";
+  const proofIsLink = /^https?:\/\//i.test(proofUrl);
 
   return (
     <article className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -153,6 +174,40 @@ function RequestCard({ request, tab }: { request: UpdateRequestRow; tab: UpdateT
             {key.contact_email}
           </a>
         </p>
+      ) : null}
+
+      {proofUrl || request.attachmentIds.length ? (
+        <div className="mt-3 rounded-xl border border-slate-200 p-4 text-sm text-slate-800">
+          <p className="font-semibold">Proof they sent</p>
+          {proofUrl ? (
+            <p className="mt-1 break-all">
+              Workout link:{" "}
+              {proofIsLink ? (
+                <a href={proofUrl} target="_blank" rel="noopener noreferrer nofollow" className="font-medium text-brand-700 hover:underline">
+                  {proofUrl}
+                </a>
+              ) : (
+                proofUrl
+              )}
+            </p>
+          ) : null}
+          {request.attachmentIds.map((attachmentId) => (
+            <a
+              key={attachmentId}
+              href={`/results-updates/attachment/${attachmentId}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-2 block"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={`/results-updates/attachment/${attachmentId}`}
+                alt="Photo or screenshot the runner attached"
+                className="max-h-80 rounded-lg border border-slate-200"
+              />
+            </a>
+          ))}
+        </div>
       ) : null}
 
       {request.note ? <p className="mt-3 whitespace-pre-line text-sm text-slate-700">Note from sender: {request.note}</p> : null}
@@ -235,9 +290,12 @@ function RequestCard({ request, tab }: { request: UpdateRequestRow; tab: UpdateT
             ) : null}
           </div>
           <label className="mt-3 block text-xs text-slate-500">
-            Note (optional)
-            <input name="note" maxLength={500} className={INPUT} placeholder="Why you approved or rejected this" />
+            {request.source === "runner" && key?.contact_email
+              ? "Note to the runner (optional). It goes in the email they get about this."
+              : "Note (optional)"}
+            <input name="note" maxLength={500} className={INPUT} placeholder="Anything they should know, or what else you need" />
           </label>
+          {canAsk ? <AskBoxes /> : null}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button type="submit" name="decision" value="approve" className={PRIMARY}>
               Approve
@@ -245,10 +303,17 @@ function RequestCard({ request, tab }: { request: UpdateRequestRow; tab: UpdateT
             <button type="submit" name="decision" value="reject" className={BUTTON}>
               Reject
             </button>
+            {canAsk ? (
+              <button type="submit" name="decision" value="request_info" className={BUTTON}>
+                Ask for more info
+              </button>
+            ) : null}
             <span className="text-xs text-slate-500">
               {request.unverified
                 ? "No registration matched, so approving changes nothing: it moves this to To do by hand. Reject it if it's junk."
-                : "Approving backs up the registration, then writes the change to RunSignup. You can correct the values first."}
+                : changes.finish_time !== undefined
+                  ? "A finish time is fixed in scoring, not RunSignup. Approving moves this to To do by hand; press I entered it by hand once the time is fixed, and the runner is emailed."
+                  : "Approving backs up the registration, then writes the change to RunSignup. You can correct the values first."}
             </span>
           </div>
         </form>
@@ -259,6 +324,21 @@ function RequestCard({ request, tab }: { request: UpdateRequestRow; tab: UpdateT
           ) : null}
           {actions.includes("mark_applied") ? (
             <DecisionButton id={request.id} tab={tab} decision="mark_applied" label="I entered it by hand" />
+          ) : null}
+          {canAsk ? (
+            <form action={decideUpdateAction} className="mt-2 w-full">
+              <input type="hidden" name="id" value={request.id} />
+              <input type="hidden" name="tab" value={tab} />
+              <input type="hidden" name="decision" value="request_info" />
+              <AskBoxes />
+              <label className="mt-2 block text-xs text-slate-500">
+                Or type what you need
+                <input name="note" maxLength={500} className={INPUT} />
+              </label>
+              <PendingSubmitButton className={`${BUTTON} mt-2`} pendingLabel="Sending…" savedLabel="Ask for more info">
+                Ask for more info
+              </PendingSubmitButton>
+            </form>
           ) : null}
         </div>
       ) : request.decidedAt ? (

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { getPool } from "@/db";
 import { requireAdminConsole } from "@/lib/auth/server";
 import {
+  INFO_ASK_OPTIONS,
   UPDATE_ACTIONS,
   actionsForStatus,
   decisionNotice,
@@ -61,6 +62,7 @@ export async function decideUpdateAction(formData: FormData) {
     actor: access.user.name || "CRM admin",
     note,
     finalChanges,
+    asks: action === "request_info" ? INFO_ASK_OPTIONS.map((o) => o.key).filter((key) => formData.get(`ask_${key}`) === "on") : undefined,
   });
   back(tab, decisionNotice(action, result));
 }

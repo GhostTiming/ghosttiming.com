@@ -185,6 +185,29 @@ export const updateRequests = pgTable(
 );
 
 /**
+ * A photo or screenshot a runner attached as proof (a watch or app screen, a
+ * finish-line photo). Private: only the CRM review page reads it. Kept small:
+ * the form shrinks the picture before sending it.
+ */
+export const updateAttachments = pgTable(
+  "update_attachments",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    requestId: uuid("request_id")
+      .notNull()
+      .references(() => updateRequests.id, { onDelete: "cascade" }),
+    contentType: text("content_type").notNull(),
+    /** The picture, base64. */
+    data: text("data").notNull(),
+    bytes: integer("bytes").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    requestIdx: index("update_attachments_request_idx").on(t.requestId),
+  }),
+);
+
+/**
  * Decisions made on the CRM review page. The CRM (a separate app on the same
  * database) inserts a row, then asks this site to run it; the cron also picks
  * up anything left unprocessed. Only something that can write to the database

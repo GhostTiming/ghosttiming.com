@@ -690,6 +690,7 @@ export async function applyToRunSignup(
   const wantsEdit = wantsAge || Object.keys(participant).length > 1;
   const wantsSwitch = changes.event_id !== undefined && changes.event_id !== currentEventId;
   if (changes.division !== undefined) manual.push(`Division → ${changes.division}`);
+  if (changes.finish_time !== undefined) manual.push(`Finish time → ${changes.finish_time} (fix it in scoring)`);
   if (changes.other !== undefined) manual.push(`Something else: ${changes.other}`);
   if (!wantsEdit && !wantsSwitch) {
     return { ok: true, message: "Nothing to write to RunSignup.", manual: manual.length ? manual : undefined };

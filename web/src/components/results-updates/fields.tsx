@@ -11,11 +11,12 @@ export type ChangeState = {
   age: string;
   gender: "" | "M" | "F" | "X";
   event_id: string;
+  finish_time: string;
   other: string;
 };
 
 export const emptyLookup: LookupState = { bib: "", first_name: "", last_name: "" };
-export const emptyChanges: ChangeState = { first_name: "", last_name: "", age: "", gender: "", event_id: "", other: "" };
+export const emptyChanges: ChangeState = { first_name: "", last_name: "", age: "", gender: "", event_id: "", finish_time: "", other: "" };
 
 export function lookupPayload(l: LookupState) {
   return { bib: l.bib.trim(), first_name: l.first_name.trim(), last_name: l.last_name.trim() };
@@ -33,6 +34,7 @@ export function changesPayload(c: ChangeState) {
   if (c.age.trim()) out.age = Number(c.age.trim());
   if (c.gender) out.gender = c.gender;
   if (c.event_id) out.event_id = c.event_id;
+  if (c.finish_time.trim()) out.finish_time = c.finish_time.trim();
   if (c.other.trim()) out.other = c.other.trim();
   return out;
 }
@@ -173,6 +175,24 @@ export function ChangeFields({
           </select>
         </Field>
       ) : null}
+      <Field
+        label={yours ? "Is your finish time wrong or missing?" : "Finish time wrong or missing?"}
+        hint={
+          yours
+            ? "Enter the time you believe you finished in, like 28:45 or 1:45:10. A person checks every time change, so add a photo or link below if you can."
+            : "The time they say they finished in, like 28:45 or 1:45:10. Michelle checks every time change."
+        }
+      >
+        <input
+          className={inputClass}
+          inputMode="text"
+          autoComplete="off"
+          placeholder="28:45"
+          maxLength={20}
+          value={value.finish_time}
+          onChange={(e) => onChange({ ...value, finish_time: e.target.value.replace(/[^0-9:.]/g, "") })}
+        />
+      </Field>
       <Field label="Something else? (optional)" hint={yours ? "Tell us in your own words. Someone on the timing team will read it." : "In your own words. This goes to Michelle to handle by hand."}>
         <textarea
           className={`${inputClass} min-h-24`}
@@ -180,6 +200,90 @@ export function ChangeFields({
           maxLength={1000}
           value={value.other}
           onChange={(e) => onChange({ ...value, other: e.target.value })}
+        />
+      </Field>
+    </fieldset>
+  );
+}
+
+export type ProofState = { url: string; picture: { type: string; data: string; name: string } | null };
+export const emptyProof: ProofState = { url: "", picture: null };
+
+/**
+ * Shrink a photo in the browser before it is sent: phone pictures are far
+ * bigger than needed to read a watch face. Longest side 1600px, JPEG.
+ */
+export async function shrinkPicture(file: File): Promise<{ type: string; data: string; name: string }> {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("That file isn't a picture we can read. Try a JPG or PNG, or a screenshot."));
+      el.src = url;
+    });
+    const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("This browser couldn't prepare the picture. You can send without it.");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const data = canvas.toDataURL("image/jpeg", 0.8).replace(/^data:[^,]*,/, "");
+    return { type: "image/jpeg", data, name: file.name };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** Optional proof: a photo or screenshot, and a link to a public workout. */
+export function ProofFields({
+  value,
+  onChange,
+  onError,
+}: {
+  value: ProofState;
+  onChange: (v: ProofState) => void;
+  onError: (message: string) => void;
+}) {
+  return (
+    <fieldset className="space-y-3">
+      <legend className="text-base font-semibold">Anything to back it up? (optional)</legend>
+      <p className="text-xs text-muted">
+        A screenshot of your time from your watch or running app, or a photo at the finish, helps us fix it faster.
+      </p>
+      <Field label="Photo or screenshot">
+        <input
+          className={`${inputClass} file:mr-3 file:rounded file:border-0 file:bg-accent file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-white`}
+          type="file"
+          accept="image/*"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (!file) return onChange({ ...value, picture: null });
+            onError("");
+            shrinkPicture(file)
+              .then((picture) => onChange({ ...value, picture }))
+              .catch((err) => {
+                e.target.value = "";
+                onChange({ ...value, picture: null });
+                onError(err instanceof Error ? err.message : "Could not read that picture.");
+              });
+          }}
+        />
+      </Field>
+      {value.picture ? <p className="text-xs text-muted">Attached: {value.picture.name}</p> : null}
+      <Field label="Link to your workout" hint="A public link from Strava, Garmin Connect or similar.">
+        <input
+          className={inputClass}
+          type="url"
+          inputMode="url"
+          autoComplete="off"
+          placeholder="https://"
+          maxLength={300}
+          value={value.url}
+          onChange={(e) => onChange({ ...value, url: e.target.value })}
         />
       </Field>
     </fieldset>

@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import { readAttachment } from "./attachments";
+import { sanitizeChanges } from "./engine";
+import { renderRunnerEmail } from "./notify";
+import { appliedEmail, confirmedRows, declinedEmail, moreInfoEmail, runnerContact } from "./outcome-email";
+
+const row = {
+  source: "runner",
+  raceName: "Mount Dora Half",
+  providerRaceId: "6301",
+  lookupKey: { first_name: "Pat", last_name: "Lee", contact_email: "pat@example.com" },
+  // What the registration held before. None of this may reach the runner.
+  before: { first_name: "Secret", last_name: "Oldname", age: 61, gender: "M", bib: "4417", event_name: "Fun Run 5K", to_event_name: "Half Marathon" },
+};
+
+describe("emails to the runner", () => {
+  it("confirms only the new details, never what was on file before", () => {
+    const email = appliedEmail(row, { first_name: "Pat", last_name: "Lee", bib: "9999", event_id: "77" }, "Fixed, thanks!");
+    const { html, text } = renderRunnerEmail(email);
+    for (const out of [html, text]) {
+      expect(out).toContain("Pat Lee");
+      expect(out).toContain("9999");
+      expect(out).toContain("Half Marathon");
+      expect(out).toContain("Fixed, thanks!");
+      for (const leak of ["Secret", "Oldname", "4417", ">61<", "Fun Run 5K"]) expect(out).not.toContain(leak);
+    }
+  });
+
+  it("lists exactly the fields that were asked for", () => {
+    expect(confirmedRows({ age: 38, gender: "F", finish_time: "28:45" })).toEqual([
+      ["Age", "38"],
+      ["Gender", "Female"],
+      ["Finish time", "28:45"],
+    ]);
+  });
+
+  it("escapes anything typed, so a name can't inject HTML", () => {
+    const { html } = renderRunnerEmail(appliedEmail(row, { first_name: `<img src=x>`, last_name: `"O'Neil"` }));
+    expect(html).not.toContain("<img src=x>");
+    expect(html).toContain("&lt;img src=x&gt;");
+  });
+
+  it("asks for more information with the ticked items and her note", () => {
+    const { text } = renderRunnerEmail(moreInfoEmail(row, ["A screenshot of your time from your watch or running app"], "Which wave did you start in?"));
+    expect(text).toContain("- A screenshot of your time");
+    expect(text).toContain("Which wave did you start in?");
+    expect(text).toContain("Nothing has been changed yet");
+  });
+
+  it("a declined email carries the reason and no registration details", () => {
+    const { text } = renderRunnerEmail(declinedEmail(row, "That bib belongs to another runner."));
+    expect(text).toContain("That bib belongs to another runner.");
+    expect(text).not.toContain("Oldname");
+  });
+
+  it("only runners who typed an email are written to", () => {
+    expect(runnerContact(row)).toBe("pat@example.com");
+    expect(runnerContact({ ...row, source: "crew" })).toBeNull();
+    expect(runnerContact({ source: "runner", lookupKey: { bib: "5" } })).toBeNull();
+  });
+});
+
+describe("finish time and proof", () => {
+  it("keeps a typed finish time as a change", () => {
+    expect(sanitizeChanges({ finish_time: " 1:45:10 " })).toEqual({ finish_time: "1:45:10" });
+  });
+
+  it("accepts a real JPEG or PNG and nothing else", () => {
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString("base64");
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]).toString("base64");
+    expect(readAttachment({ data: jpeg })).toMatchObject({ contentType: "image/jpeg", bytes: 7 });
+    expect(readAttachment({ data: `data:image/png;base64,${png}` })).toMatchObject({ contentType: "image/png" });
+    expect(readAttachment({ type: "image/jpeg", data: Buffer.from("<script>alert(1)</script>").toString("base64") })).toBe("invalid");
+    expect(readAttachment({ data: "not base64!!" })).toBe("invalid");
+    expect(readAttachment(undefined)).toBeNull();
+  });
+});

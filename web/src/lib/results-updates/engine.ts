@@ -4,17 +4,19 @@ import { updateActions, updateRequests } from "@/db/schema";
 import { assessImpact, divisionsFromCrm, divisionsFromResults } from "./awards";
 import { markWorkDue } from "./pending-flag";
 import { notifyReviewer, sendRunnerConfirmation, siteUrl } from "./notify";
+import { INFO_ASKS, emailRunnerApplied, emailRunnerDeclined, emailRunnerMoreInfo, runnerContact } from "./outcome-email";
 import { getRace as getCrmRace, scoringForEvent, type UpdateRace } from "./races";
 import {
   applyToRunSignup,
   getDistanceChoices,
   getPostedResultsFor,
   matchParticipant,
+  type MatchResult,
   pickResultSet,
   runsignupWriteEnabled,
 } from "./runsignup";
 import { signConfirmToken } from "./tokens";
-import type { AwardSource, Division, Impact, LookupKey, ParticipantRecord, RequestedChanges, ResultRow, UpdateSource, UpdateStatus } from "./types";
+import type { AwardSource, Division, Impact, LookupKey, ParticipantRecord, RequestedChanges, ResultRow, StoredLookup, UpdateSource, UpdateStatus } from "./types";
 
 /**
  * The one approval engine for results updates.
@@ -40,6 +42,9 @@ export type SubmitOutcome =
   | { kind: "no_change"; message: string }
   | { kind: "not_found"; message: string }
   | { kind: "ambiguous"; message: string };
+
+/** The outcome, plus the saved request's id (server only: used to attach the runner's proof). */
+export type Submitted = SubmitOutcome & { requestId?: string };
 
 const RUNNER_GENERIC =
   "Thanks, we have your request. If it matched a registration under a different email address, a confirmation link went to that address, so check that inbox. Otherwise the timing team will review it and reach you at the email you gave.";
@@ -77,6 +82,8 @@ export function sanitizeChanges(raw: unknown): RequestedChanges | null {
   }
   const division = oneLine(r.division, 60);
   if (division) out.division = division;
+  const finish = oneLine(r.finish_time, 20);
+  if (finish) out.finish_time = finish;
   const other = oneLine(r.other, 1000);
   if (other) out.other = other;
   return Object.keys(out).length ? out : null;
@@ -104,6 +111,12 @@ export function sanitizeLookup(raw: unknown): LookupKey | null {
 export function sanitizeEmail(raw: unknown): string | null {
   const v = oneLine(raw, 120).toLowerCase();
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v) ? v : null;
+}
+
+/** A link to a public workout the runner pasted as proof. Kept as typed; only shown to the reviewer. */
+export function sanitizeProofUrl(raw: unknown): string | null {
+  const v = oneLine(raw, 300);
+  return v || null;
 }
 
 /** "Verified update" (runner clicked their email link), "Crew update", or "Unverified update" (no registration matched). */
@@ -181,12 +194,23 @@ export async function submitUpdate(input: {
   contactEmail?: string | null;
   /** Crew: file it for Michelle even though no registration matched. */
   sendAnyway?: boolean;
-}): Promise<SubmitOutcome> {
+  /** A workout link the runner pasted as proof. */
+  proofUrl?: string | null;
+  /** The runner attached a picture (saved by the caller once the request exists). */
+  hasAttachment?: boolean;
+}): Promise<Submitted> {
   const { source } = input;
   const first = input.races[0];
   if (!first?.providerRaceId) return { kind: "not_found", message: "This race isn't taking updates." };
   const providerRaceId = first.providerRaceId;
-  const found = await matchParticipant(providerRaceId, input.key, input.contactEmail);
+  let found: MatchResult;
+  try {
+    found = await matchParticipant(providerRaceId, input.key, input.contactEmail);
+  } catch (err) {
+    // RunSignup is down or refused us: the request is still kept, for Michelle to sort out.
+    console.error("[results-updates] lookup failed", err instanceof Error ? err.message : err);
+    return fileUnverified(input, "RunSignup could not be reached to look this person up, so nothing was checked.");
+  }
 
   // No single registration to work on: nobody is turned away. Runners always, crew when they ask, go to Michelle unverified.
   const noMatch = !found.match
@@ -220,7 +244,7 @@ export async function submitUpdate(input: {
     const choice = (await getDistanceChoices(providerRaceId)).find((c) => c.event_id === asked.event_id);
     if (!choice) {
       return source === "runner"
-        ? { kind: "awaiting_email", message: RUNNER_GENERIC }
+        ? fileUnverified(input, "They picked results that are not part of this race.")
         : { kind: "not_found", message: "Those results aren't part of this race." };
     }
     // Already counted in those results (e.g. a "no swag" sign-up picking 5K): nothing to move.
@@ -230,14 +254,14 @@ export async function submitUpdate(input: {
   const changes = onlyRealChanges(asked, p);
   if (!Object.keys(changes).length) {
     if (source !== "runner") return { kind: "no_change", message: "Nothing to change: the registration already has that." };
-    if (ownEmail) {
-      return {
-        kind: "no_change",
-        message: "We found your registration and it already has those details, so there was nothing to change. If something else is wrong, describe it under Something else and send again.",
-      };
-    }
-    // Not their own email: say nothing about the registration, and let a person look.
-    return fileUnverified(input, "A registration matched, but it already has the details that were asked for, so there was nothing to change.");
+    // Nothing to change, but it is still kept and Michelle is told. Only someone using the registration's own email is told why.
+    return fileUnverified(
+      input,
+      "A registration matched, but it already has the details that were asked for, so there was nothing to change.",
+      ownEmail
+        ? "We found your registration and it already has those details, so nothing needed changing. The timing team has been told, in case something else is wrong."
+        : undefined,
+    );
   }
 
   // Confirmation links are capped per registration so nobody's inbox can be flooded. Past the cap the
@@ -253,7 +277,7 @@ export async function submitUpdate(input: {
       providerRaceId,
       source,
       submittedBy: input.submittedBy ? oneLine(input.submittedBy, 60) || null : null,
-      lookupKey: input.contactEmail ? { ...input.key, contact_email: input.contactEmail } : input.key,
+      lookupKey: storedLookup(input),
       registrationId: p.registration_id,
       providerEventId: p.event_id,
       requested: changes,
@@ -282,10 +306,12 @@ export async function submitUpdate(input: {
       `A runner entered ${lookupWords(input.key)} and asked: ${describeChanges(changes)}`,
       "It matched a registration, but that registration has already been sent the most confirmation links allowed for now, so no link went out and the runner did not confirm it.",
       input.contactEmail ? `Their email: ${input.contactEmail}` : "",
+      ...proofLines(input),
       "Nothing was changed. It is waiting under Needs you on the review page.",
     ].filter(Boolean));
     return {
       kind: "awaiting_email",
+      requestId: row.id,
       message: ownEmail
         ? "We found your registration and have your request. You've sent a few updates already, so this one went straight to the timing team to review. There is no link to click this time."
         : RUNNER_GENERIC,
@@ -294,10 +320,58 @@ export async function submitUpdate(input: {
 
   if (source === "runner") {
     const token = await signConfirmToken(row.id);
-    await sendRunnerConfirmation(p.email!, race.name, `${siteUrl()}/results/update/confirm?token=${encodeURIComponent(token)}`);
-    return runnerSent();
+    const sent = await sendRunnerConfirmation(p.email!, race.name, `${siteUrl()}/results/update/confirm?token=${encodeURIComponent(token)}`);
+    if (!sent) {
+      // The link never left: don't leave it waiting on an email nobody got.
+      await db
+        .update(updateRequests)
+        .set({
+          status: "needs_review",
+          impact: {
+            affects_awards: true,
+            reasons: ["Not confirmed by the runner: the confirmation email could not be sent.", "Approve it to make the change, or reject it."],
+            results_posted: false,
+            award_source: "none",
+            categories: [],
+          } satisfies Impact,
+        })
+        .where(and(eq(updateRequests.id, row.id), eq(updateRequests.status, "awaiting_email")));
+      await notifyReviewer(`Unconfirmed update needs approval: ${race.name}`, [
+        `A runner entered ${lookupWords(input.key)} and asked: ${describeChanges(changes)}`,
+        "It matched a registration, but the confirmation email could not be sent, so the runner did not confirm it.",
+        input.contactEmail ? `Their email: ${input.contactEmail}` : "",
+        ...proofLines(input),
+        "Nothing was changed. It is waiting under Needs you on the review page.",
+      ].filter(Boolean));
+      return { kind: "awaiting_email", message: RUNNER_GENERIC, requestId: row.id };
+    }
+    // Michelle hears about every request, including ones still waiting on the runner's click.
+    await notifyReviewer(`Update waiting on the runner: ${race.name}`, [
+      `A runner entered ${lookupWords(input.key)} and asked: ${describeChanges(changes)}`,
+      "It matched a registration and a confirmation link was emailed to the address on that registration.",
+      input.contactEmail ? `The email they typed: ${input.contactEmail}` : "",
+      ...proofLines(input),
+      "Nothing changes until they click the link. It is under Waiting on runner on the review page, where you can also approve it yourself.",
+    ].filter(Boolean));
+    return { ...runnerSent(), requestId: row.id };
   }
-  return routeRequest(row.id);
+  return { ...(await routeRequest(row.id)), requestId: row.id };
+}
+
+function storedLookup(input: { key: LookupKey; contactEmail?: string | null; proofUrl?: string | null }): StoredLookup {
+  return {
+    ...input.key,
+    ...(input.contactEmail ? { contact_email: input.contactEmail } : {}),
+    ...(input.proofUrl ? { proof_url: input.proofUrl } : {}),
+  };
+}
+
+/** Lines for Michelle's email about any proof that came with the request. */
+function proofLines(input: { proofUrl?: string | null; hasAttachment?: boolean }): string[] {
+  return [
+    input.proofUrl ? `Proof link they gave: ${input.proofUrl}` : "",
+    input.hasAttachment ? "They attached a photo or screenshot. It is on the request on the review page." : "",
+  ].filter(Boolean);
 }
 
 /**
@@ -309,7 +383,9 @@ export async function submitUpdate(input: {
 async function fileUnverified(
   input: Parameters<typeof submitUpdate>[0],
   reason: string,
-): Promise<SubmitOutcome> {
+  /** What to tell a runner instead of the usual reply. */
+  runnerMessage?: string,
+): Promise<Submitted> {
   const race = input.races[0];
   const changes: RequestedChanges = { ...input.changes };
   let moveTo: string | undefined;
@@ -328,17 +404,16 @@ async function fileUnverified(
   const sender = input.source === "crew" ? `Crew${input.submittedBy ? ` (${oneLine(input.submittedBy, 60)})` : ""}` : "A runner";
   // Only a name and the bib they wore: the ask is to get that bib on file.
   if (!Object.keys(changes).length && input.key.bib && input.key.first_name) changes.bib = input.key.bib;
-  if (!Object.keys(changes).length) {
-    return input.source === "runner" ? { kind: "awaiting_email", message: RUNNER_GENERIC } : { kind: "no_change", message: "Nothing to send." };
-  }
-  await db.insert(updateRequests).values({
+  // Nothing specific was asked for: it is still kept, so no request is ever lost.
+  if (!Object.keys(changes).length) changes.other = "(No specific change was entered.)";
+  const [saved] = await db.insert(updateRequests).values({
     occurrenceId: race.occurrenceId,
     raceName: race.name,
     provider: "runsignup",
     providerRaceId: race.providerRaceId!,
     source: input.source,
     submittedBy: input.submittedBy ? oneLine(input.submittedBy, 60) || null : null,
-    lookupKey: input.contactEmail ? { ...input.key, contact_email: input.contactEmail } : input.key,
+    lookupKey: storedLookup(input),
     registrationId: null,
     providerEventId: null,
     requested: changes,
@@ -346,16 +421,17 @@ async function fileUnverified(
     impact,
     note: input.note ? oneLine(input.note, 500) || null : null,
     status: "needs_review",
-  });
+  }).returning({ id: updateRequests.id });
   await notifyReviewer(`Unverified update: ${race.name}`, [
     `${sender} entered ${lookupWords(input.key)} and asked: ${describeChanges(changes)}`,
     reason,
     input.contactEmail ? `Their email: ${input.contactEmail}` : "",
+    ...proofLines(input),
     "Nothing was changed. It is waiting under Needs you on the review page.",
   ].filter(Boolean));
   return input.source === "runner"
-    ? { kind: "awaiting_email", message: RUNNER_GENERIC }
-    : { kind: "needs_review", message: "Sent to Michelle to sort out by hand." };
+    ? { kind: "awaiting_email", message: runnerMessage ?? RUNNER_GENERIC, requestId: saved?.id }
+    : { kind: "needs_review", message: "Sent to Michelle to sort out by hand.", requestId: saved?.id };
 }
 
 /** Runner clicked the email link. */
@@ -383,6 +459,7 @@ export function describeChanges(c: RequestedChanges): string {
   if (c.bib !== undefined) parts.push(`assign bib ${c.bib}`);
   if (c.event_id !== undefined) parts.push("distance change");
   if (c.division !== undefined) parts.push(`division → ${c.division}`);
+  if (c.finish_time !== undefined) parts.push(`finish time → ${c.finish_time}`);
   if (c.other !== undefined) parts.push(`something else: "${c.other}"`);
   return parts.join(", ");
 }
@@ -478,6 +555,18 @@ export async function routeRequest(requestId: string): Promise<SubmitOutcome> {
     };
   }
 
+  // A finish time is never changed without a person looking at the proof.
+  if (changes.finish_time !== undefined) {
+    impact = {
+      ...impact,
+      affects_awards: true,
+      reasons: [
+        `Finish time correction: they say they finished in ${changes.finish_time}. Check their proof, then fix the time in scoring. Times are never changed automatically.`,
+        ...impact.reasons,
+      ],
+    };
+  }
+
   if (impact.affects_awards) {
     await db.update(updateRequests).set({ impact }).where(and(eq(updateRequests.id, row.id), eq(updateRequests.status, "needs_review")));
     await notifyReviewer(`${updateLabel(row)} needs approval: ${row.raceName}`, [
@@ -518,7 +607,7 @@ export async function routeRequest(requestId: string): Promise<SubmitOutcome> {
  * Write an approved request to RunSignup, if direct writes are on.
  * Claims the request first (approved → applying), so it can only be written once.
  */
-export async function tryApply(requestId: string): Promise<"applied" | "waiting" | "failed"> {
+export async function tryApply(requestId: string, noteForRunner?: string | null): Promise<"applied" | "waiting" | "failed"> {
   if (!runsignupWriteEnabled()) return "waiting";
   const claimed = await db
     .update(updateRequests)
@@ -559,7 +648,11 @@ export async function tryApply(requestId: string): Promise<"applied" | "waiting"
       verifyStatus: fullyDone ? "waiting" : null,
       verifyNextAt: fullyDone ? now : null,
     });
-    if (fullyDone) await markWorkDue(now);
+    if (fullyDone) {
+      await markWorkDue(now);
+      // Tell the runner it is done: only the new details they asked for, never what was there before.
+      await emailRunnerApplied(row, changes, noteForRunner);
+    }
     return fullyDone ? "applied" : "waiting";
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -567,20 +660,23 @@ export async function tryApply(requestId: string): Promise<"applied" | "waiting"
   }
 }
 
-export type ReviewAction = "approve" | "reject" | "mark_applied" | "retry_apply";
-const REVIEW_ACTIONS: ReviewAction[] = ["approve", "reject", "mark_applied", "retry_apply"];
+export type ReviewAction = "approve" | "reject" | "mark_applied" | "retry_apply" | "request_info";
+const REVIEW_ACTIONS: ReviewAction[] = ["approve", "reject", "mark_applied", "retry_apply", "request_info"];
+const ASKED_PREFIX = "Asked for more information";
 
 /** Michelle's decision from the CRM review page. */
 export async function decide(
   requestId: string,
   action: ReviewAction,
-  opts: { actor: string; finalChanges?: RequestedChanges | null; note?: string },
+  opts: { actor: string; finalChanges?: RequestedChanges | null; note?: string; asks?: string[] },
 ): Promise<{ ok: boolean; status?: UpdateStatus; error?: string }> {
   const row = await loadRequest(requestId);
   if (!row) return { ok: false, error: "Request not found." };
   const note = opts.note ? oneLine(opts.note, 500) || row.reviewerNote : row.reviewerNote;
   const actor = oneLine(opts.actor, 80) || "reviewer";
   const now = new Date();
+  /** What Michelle typed just now, which is what the runner is sent. */
+  const typed = opts.note ? oneLine(opts.note, 500) : "";
   const already = { ok: false, error: `This request is already ${row.status.replace(/_/g, " ")}.` };
 
   if (action === "approve" || action === "reject") {
@@ -596,11 +692,25 @@ export async function decide(
       .where(and(eq(updateRequests.id, row.id), inArray(updateRequests.status, ["needs_review", "awaiting_email"])))
       .returning({ id: updateRequests.id });
     if (!moved.length) return already;
-    if (action === "approve") await tryApply(row.id);
+    if (action === "approve") await tryApply(row.id, typed || null);
+    else await emailRunnerDeclined(row, typed || null);
+  } else if (action === "request_info") {
+    // Ask the runner for proof or detail. The request stays where it is until Michelle decides.
+    if (!["needs_review", "awaiting_email", "approved", "apply_failed"].includes(row.status)) return already;
+    if (!runnerContact(row)) return { ok: false, error: "There is no email address for this person, so there is nobody to ask." };
+    const asks = (opts.asks ?? []).filter((k) => Object.prototype.hasOwnProperty.call(INFO_ASKS, k));
+    if (!asks.length && !typed) return { ok: false, error: "Tick what you need from them, or type it in the note." };
+    const sent = await emailRunnerMoreInfo(row, asks, typed || null);
+    if (!sent) return { ok: false, error: "The email could not be sent. Nothing was changed." };
+    const asked = [...asks.map((k) => INFO_ASKS[k]), typed].filter(Boolean).join("; ");
+    await db
+      .update(updateRequests)
+      .set({ reviewerNote: `${ASKED_PREFIX} on ${now.toISOString().slice(0, 10)}: ${asked}`.slice(0, 900) })
+      .where(eq(updateRequests.id, row.id));
   } else if (action === "mark_applied") {
     // Only fields that appear in posted results can be looked for afterwards.
     const done = (row.finalChanges ?? row.requested) as RequestedChanges;
-    const checkable = Object.keys(done).some((k) => k !== "other" && k !== "division");
+    const checkable = Object.keys(done).some((k) => k !== "other" && k !== "division" && k !== "finish_time");
     const moved = await db
       .update(updateRequests)
       .set({ status: "applied", appliedAt: now, reviewerNote: note, verifyStatus: checkable ? "waiting" : null, verifyNextAt: checkable ? now : null })
@@ -608,6 +718,8 @@ export async function decide(
       .returning({ id: updateRequests.id });
     if (!moved.length) return { ok: false, error: "Only approved requests can be marked done." };
     await markWorkDue(now);
+    const kept = row.reviewerNote && !row.reviewerNote.startsWith(ASKED_PREFIX) ? row.reviewerNote : null;
+    await emailRunnerApplied(row, done, typed || kept);
   } else if (action === "retry_apply") {
     const moved = await db
       .update(updateRequests)
@@ -638,7 +750,7 @@ export async function runAction(actionId: string): Promise<{ ok: boolean; status
     if (!REVIEW_ACTIONS.includes(action.action as ReviewAction)) {
       result = { ok: false, error: "Unknown action." };
     } else {
-      const payload = (action.payload ?? {}) as { final_changes?: unknown; note?: unknown };
+      const payload = (action.payload ?? {}) as { final_changes?: unknown; note?: unknown; asks?: unknown };
       const finalChanges = payload.final_changes ? sanitizeChanges(payload.final_changes) : null;
       if (payload.final_changes && !finalChanges) {
         result = { ok: false, error: "The edited values weren't valid (check the age is a number)." };
@@ -647,6 +759,7 @@ export async function runAction(actionId: string): Promise<{ ok: boolean; status
           actor: action.actor,
           finalChanges,
           note: typeof payload.note === "string" ? payload.note : undefined,
+          asks: Array.isArray(payload.asks) ? payload.asks.filter((a): a is string => typeof a === "string") : undefined,
         });
       }
     }

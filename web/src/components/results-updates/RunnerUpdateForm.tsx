@@ -6,6 +6,8 @@ import {
   Field,
   LookupFields,
   OutcomeBox,
+  ProofFields,
+  emptyProof,
   changesPayload,
   emptyChanges,
   emptyLookup,
@@ -24,6 +26,7 @@ export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChang
   const [lookup, setLookup] = useState(emptyLookup);
   const [changes, setChanges] = useState(emptyChanges);
   const [email, setEmail] = useState("");
+  const [proof, setProof] = useState(emptyProof);
   const [website, setWebsite] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -39,6 +42,7 @@ export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChang
       .catch((e) => setLoadError(e instanceof Error ? e.message : "Could not load this race."));
   }, [code]);
 
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -47,7 +51,15 @@ export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChang
       const res = await fetch("/api/updates/runner", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, lookup: lookupPayload(lookup), email: email.trim(), changes: changesPayload(changes), website }),
+        body: JSON.stringify({
+          code,
+          lookup: lookupPayload(lookup),
+          email: email.trim(),
+          changes: changesPayload(changes),
+          proof_url: proof.url.trim(),
+          attachment: proof.picture ? { type: proof.picture.type, data: proof.picture.data } : undefined,
+          website,
+        }),
       });
       const body = (await res.json().catch(() => ({}))) as { outcome?: Outcome; error?: string };
       if (!res.ok || !body.outcome) throw new Error(body.error || "Could not send.");
@@ -99,6 +111,7 @@ export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChang
             />
           </Field>
           <ChangeFields value={changes} onChange={setChanges} events={race.events} who="runner" />
+          <ProofFields value={proof} onChange={setProof} onError={setError} />
           <input
             type="text"
             tabIndex={-1}

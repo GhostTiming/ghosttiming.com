@@ -34,7 +34,9 @@ export async function POST(req: NextRequest) {
       sendAnyway: body.send_anyway === true,
       note: typeof body.note === "string" ? body.note : undefined,
     });
-    return NextResponse.json({ ok: true, outcome });
+    const { requestId: _requestId, ...shown } = outcome;
+    void _requestId;
+    return NextResponse.json({ ok: true, outcome: shown });
   } catch (err) {
     return handleError(err);
   }

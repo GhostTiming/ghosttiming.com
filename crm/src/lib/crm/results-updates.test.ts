@@ -27,9 +27,9 @@ describe("results updates (CRM side)", () => {
   });
 
   it("offers only the buttons a status allows", () => {
-    expect(actionsForStatus("needs_review")).toEqual(["approve", "reject"]);
-    expect(actionsForStatus("approved")).toEqual(["mark_applied"]);
-    expect(actionsForStatus("apply_failed")).toEqual(["retry_apply", "mark_applied"]);
+    expect(actionsForStatus("needs_review")).toEqual(["approve", "reject", "request_info"]);
+    expect(actionsForStatus("approved")).toEqual(["mark_applied", "request_info"]);
+    expect(actionsForStatus("apply_failed")).toEqual(["retry_apply", "mark_applied", "request_info"]);
     expect(actionsForStatus("applied")).toEqual([]);
     expect(actionsForStatus("applying")).toEqual([]);
   });
