@@ -1,6 +1,7 @@
 import nodemailer from "nodemailer";
 import { db } from "@/db";
-import { updateMessages } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { updateMessages, updateOutbox } from "@/db/schema";
 
 /**
  * Email for results updates, through the same SMTP settings as the contact form.
@@ -39,6 +40,73 @@ function transport() {
   };
 }
 
+type Outgoing = { to: string; replyTo?: string; subject: string; text: string; html: string };
+
+function crmOrigin(): string {
+  return (process.env.CRM_URL || "https://crm.ghosttiming.com").replace(/\/+$/, "");
+}
+
+/**
+ * First choice: the timer's own Gmail, which is already connected in the CRM.
+ * The email is parked in update_outbox and the CRM is asked to send it; the
+ * CRM deletes the row once it has gone. Returns true only when the CRM says it
+ * sent. Anything else (CRM unreachable, Gmail not connected) returns false and
+ * the caller falls back to the site's SMTP sender.
+ */
+async function sendThroughCrmGmail(m: Outgoing): Promise<boolean> {
+  const sendAs = process.env.RESULTS_UPDATES_NOTIFY_EMAIL;
+  if (!sendAs || process.env.RESULTS_UPDATES_GMAIL === "off") return false;
+  let id: string | undefined;
+  try {
+    const [row] = await db
+      .insert(updateOutbox)
+      .values({ sendAs, toAddress: m.to, replyTo: m.replyTo ?? null, subject: m.subject, bodyText: m.text, bodyHtml: m.html })
+      .returning({ id: updateOutbox.id });
+    id = row?.id;
+    if (!id) return false;
+    const res = await fetch(`${crmOrigin()}/api/results-updates/send`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
+    });
+    const body = (await res.json().catch(() => null)) as { sent?: boolean } | null;
+    if (res.ok && body?.sent) return true;
+    if (body && body.sent === false) {
+      // The CRM said plainly that it did not send. Clear the parked copy and use the backup sender.
+      await db.delete(updateOutbox).where(eq(updateOutbox.id, id)).catch(() => undefined);
+      return false;
+    }
+  } catch (err) {
+    console.error("[results-updates] Gmail send through the CRM failed", err instanceof Error ? err.message : err);
+  }
+  if (!id) return false;
+  // No clear answer (timeout or network). The CRM removes the parked copy at the moment it
+  // takes an email to send, so: still here means it never took it (use the backup sender);
+  // gone means it is sending it, and sending again would duplicate it.
+  try {
+    const back = await db.delete(updateOutbox).where(eq(updateOutbox.id, id)).returning({ id: updateOutbox.id });
+    return back.length === 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Send one email: the connected Gmail first, the site's SMTP sender as the backup. */
+async function deliver(m: Outgoing): Promise<{ sent: boolean; via: "gmail" | "smtp" | null }> {
+  if (await sendThroughCrmGmail(m)) return { sent: true, via: "gmail" };
+  const t = transport();
+  if (!t) return { sent: false, via: null };
+  try {
+    await t.mailer.sendMail({ from: t.from, to: m.to, replyTo: m.replyTo, subject: m.subject, text: m.text, html: m.html });
+    return { sent: true, via: "smtp" };
+  } catch (err) {
+    console.error("[results-updates] email failed", err instanceof Error ? err.message : err);
+    return { sent: false, via: null };
+  }
+}
+
 /** Where an email is filed in the request's history. */
 export type MessageLog = {
   requestId: string;
@@ -50,7 +118,14 @@ export type MessageLog = {
   redact?: string;
 };
 
-async function logMessage(audience: "runner" | "timer", log: MessageLog | undefined, subject: string, text: string, sent: boolean): Promise<void> {
+async function logMessage(
+  audience: "runner" | "timer",
+  log: MessageLog | undefined,
+  subject: string,
+  text: string,
+  sent: boolean,
+  via: string | null = null,
+): Promise<void> {
   if (!log) return;
   try {
     await db.insert(updateMessages).values({
@@ -61,6 +136,7 @@ async function logMessage(audience: "runner" | "timer", log: MessageLog | undefi
       body: (log.redact ? text.split(log.redact).join("[private link, not saved]") : text).slice(0, 8000),
       sentTo: log.sentTo,
       sent,
+      via,
     });
   } catch (err) {
     console.error("[results-updates] could not save the email to history", err instanceof Error ? err.message : err);
@@ -235,20 +311,11 @@ export function renderReviewerEmail(e: ReviewerEmail): { html: string; text: str
 
 export async function notifyReviewer(email: ReviewerEmail): Promise<boolean> {
   const to = process.env.RESULTS_UPDATES_NOTIFY_EMAIL;
-  const t = transport();
   const { html, text } = renderReviewerEmail(email);
   const log: MessageLog | undefined = email.requestId ? { requestId: email.requestId, kind: email.kind ?? email.tone, sentTo: "You" } : undefined;
-  let sent = false;
-  if (to && t) {
-    try {
-      await t.mailer.sendMail({ from: t.from, to, replyTo: email.replyTo, subject: email.subject, text, html });
-      sent = true;
-    } catch (err) {
-      console.error("[results-updates] reviewer email failed", err instanceof Error ? err.message : err);
-    }
-  }
-  await logMessage("timer", log, email.subject, text, sent);
-  return sent;
+  const out = to ? await deliver({ to, replyTo: email.replyTo, subject: email.subject, text, html }) : { sent: false, via: null };
+  await logMessage("timer", log, email.subject, text, out.sent, out.via);
+  return out.sent;
 }
 
 // ---------------------------------------------------------------------------
@@ -322,26 +389,10 @@ export function renderRunnerEmail(e: RunnerEmail): { html: string; text: string 
 
 /** Send a branded email to the runner. Replies go to the timer's inbox. */
 export async function sendRunnerEmail(to: string, email: RunnerEmail, log?: MessageLog): Promise<boolean> {
-  const t = transport();
   const { html, text } = renderRunnerEmail(email);
-  let sent = false;
-  if (t) {
-    try {
-      await t.mailer.sendMail({
-        from: t.from,
-        to,
-        replyTo: process.env.RESULTS_UPDATES_NOTIFY_EMAIL || undefined,
-        subject: email.subject,
-        text,
-        html,
-      });
-      sent = true;
-    } catch (err) {
-      console.error("[results-updates] runner email failed", err instanceof Error ? err.message : err);
-    }
-  }
-  await logMessage("runner", log, email.subject, text, sent);
-  return sent;
+  const out = await deliver({ to, replyTo: process.env.RESULTS_UPDATES_NOTIFY_EMAIL || undefined, subject: email.subject, text, html });
+  await logMessage("runner", log, email.subject, text, out.sent, out.via);
+  return out.sent;
 }
 
 /** The confirmation link. It names the race only: nothing from the registration. */

@@ -254,9 +254,27 @@ export const updateMessages = pgTable(
     body: text("body").notNull(),
     sentTo: text("sent_to").notNull(),
     sent: boolean("sent").notNull(),
+    /** How it went out: "gmail" (the timer's connected Gmail, through the CRM) or "smtp" (the site's backup sender). */
+    via: text("via"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => ({
     requestIdx: index("update_messages_request_idx").on(t.requestId, t.createdAt),
   }),
 );
+
+/**
+ * Emails waiting a few seconds for the CRM to send them through the timer's
+ * connected Gmail. A row is deleted as soon as it is sent or handed to the
+ * backup sender, so no address or private link stays in this table.
+ */
+export const updateOutbox = pgTable("update_outbox", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  sendAs: text("send_as").notNull(),
+  toAddress: text("to_address").notNull(),
+  replyTo: text("reply_to"),
+  subject: text("subject").notNull(),
+  bodyText: text("body_text").notNull(),
+  bodyHtml: text("body_html").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
