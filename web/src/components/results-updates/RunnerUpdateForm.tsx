@@ -17,6 +17,7 @@ import {
   type Outcome,
 } from "./fields";
 import { BrandShell, primaryButtonClass } from "./BrandShell";
+import { ManualRequestForm } from "./ManualRequestForm";
 
 type Ev = { event_id: string; name: string };
 
@@ -31,6 +32,8 @@ export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChang
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  /** The normal send failed (not a typo in the form): offer the catch-all so nothing is lost. */
+  const [sendFailed, setSendFailed] = useState(false);
 
   useEffect(() => {
     fetch(`/api/updates/runner/race/${encodeURIComponent(code)}`)
@@ -62,10 +65,15 @@ export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChang
         }),
       });
       const body = (await res.json().catch(() => ({}))) as { outcome?: Outcome; error?: string };
-      if (!res.ok || !body.outcome) throw new Error(body.error || "Could not send.");
+      if (!res.ok || !body.outcome) {
+        // 400 means the form needs a fix. Anything else is our problem, not theirs.
+        if (res.status !== 400) setSendFailed(true);
+        throw new Error(body.error || "Could not send.");
+      }
       setOutcome(body.outcome);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send.");
+      if (err instanceof TypeError) setSendFailed(true);
+      setError(err instanceof Error && !(err instanceof TypeError) ? err.message : "Could not send.");
     } finally {
       setBusy(false);
     }
@@ -87,11 +95,25 @@ export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChang
         ) : undefined
       }
     >
-      {loadError ? <p className="text-sm text-danger">{loadError}</p> : null}
+      {loadError || sendFailed ? (
+        <ManualRequestForm
+          code={code}
+          raceName={race?.name}
+          reason={sendFailed ? `The update form failed to send (${error || "no reply from the site"}).` : `The race could not be loaded (${loadError}).`}
+          start={{
+            name: [lookup.first_name, lookup.last_name].filter(Boolean).join(" ").trim(),
+            bib: lookup.bib,
+            email,
+            message: Object.entries(changesPayload(changes))
+              .map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`)
+              .join("; "),
+          }}
+        />
+      ) : null}
       {race && outcome ? (
         <OutcomeBox outcome={outcome} />
       ) : null}
-      {race && !outcome ? (
+      {race && !outcome && !sendFailed ? (
         <form onSubmit={(e) => void onSubmit(e)} className="space-y-5 rounded-xl border border-border bg-card p-4 shadow-sm">
           <p className="text-sm text-muted">
             Something wrong or missing in the results? Tell us who you are and what it should be. If we find your

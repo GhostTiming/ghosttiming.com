@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { detectRace } from "@/lib/results-updates/referrer";
 import { BrandShell } from "./BrandShell";
+import { ManualRequestForm } from "./ManualRequestForm";
 import { RunnerUpdateForm } from "./RunnerUpdateForm";
 
 export type RunnerRaceChoice = { code: string; name: string; day: string };
@@ -41,7 +42,7 @@ export function RunnerUpdateStart({ choices, detected }: { choices: RunnerRaceCh
   return (
     <BrandShell title="Questions about your results?" subtitle={choices.length ? "Which race did you run?" : undefined}>
       {choices.length === 0 ? (
-        <p className="text-sm text-muted">No races are taking updates online right now. Please contact your race director.</p>
+        <ManualRequestForm reason="No race could be worked out, and no races were listed as taking updates." />
       ) : (
         <>
           <ul className="space-y-2">

@@ -38,7 +38,7 @@ export function runnerEmailConfigured(): boolean {
   return Boolean(transport());
 }
 
-export async function notifyReviewer(subject: string, lines: string[]): Promise<boolean> {
+export async function notifyReviewer(subject: string, lines: string[], opts?: { replyTo?: string }): Promise<boolean> {
   const to = process.env.RESULTS_UPDATES_NOTIFY_EMAIL;
   const t = transport();
   if (!to || !t) return false;
@@ -46,6 +46,7 @@ export async function notifyReviewer(subject: string, lines: string[]): Promise<
     await t.mailer.sendMail({
       from: t.from,
       to,
+      replyTo: opts?.replyTo,
       subject,
       text: [...lines, "", `Review: ${reviewUrl()}`].join("\n"),
     });
