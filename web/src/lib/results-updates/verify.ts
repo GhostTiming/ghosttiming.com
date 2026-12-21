@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNull, lte, or } from "drizzle-orm";
 import { db } from "@/db";
 import { updateRequests } from "@/db/schema";
+import { changeRows } from "./engine";
 import { notifyReviewer } from "./notify";
 import { getPostedResultsFor } from "./runsignup";
 
@@ -60,17 +61,6 @@ export function findResultRow(rows: ResultRow[], bib: string, name: { first: str
   if (!name.first || !name.last) return undefined;
   const hits = rows.filter((row) => same(row.first_name, name.first) && same(row.last_name, name.last));
   return hits.length === 1 ? hits[0] : undefined;
-}
-
-function describe(c: RequestedChanges): string {
-  const parts: string[] = [];
-  if (c.first_name !== undefined || c.last_name !== undefined) parts.push(`name → ${[c.first_name, c.last_name].filter(Boolean).join(" ")}`);
-  if (c.age !== undefined) parts.push(`age → ${c.age}`);
-  if (c.gender !== undefined) parts.push(`gender → ${c.gender}`);
-  if (c.bib !== undefined) parts.push(`bib ${c.bib} assigned`);
-  if (c.event_id !== undefined) parts.push("moved to different results");
-  if (c.other !== undefined) parts.push(`something else: "${c.other}"`);
-  return parts.join(", ");
 }
 
 export async function verifyAppliedChanges(
@@ -133,32 +123,50 @@ export async function verifyAppliedChanges(
     const fullName = [before.first_name, before.last_name].filter(Boolean).join(" ");
     const who = bib ? `Bib ${bib}${fullName ? ` (${fullName})` : ""}` : fullName || "A participant with no bib";
     const requestedBy = `Requested by ${r.source === "crew" ? `crew${r.submittedBy ? ` (${r.submittedBy})` : ""}` : "the runner"}, ${r.decidedBy === "auto" ? "approved automatically" : `approved by ${r.decidedBy ?? "you"}`}.`;
+    const toEvent = (r.before as { to_event_name?: string } | null)?.to_event_name;
 
     if (missing && missing.length === 0) {
       reflected += 1;
       await save({ verifyStatus: "reflected", verifiedAt: now, verifyNextAt: null });
-      await notifyReviewer(`${label(r)} confirmed in results: ${r.raceName}`, [
-        `${who}: ${describe(changes)}`,
-        requestedBy,
-        "This change now shows in the posted results.",
-      ]);
+      await notifyReviewer({
+        subject: `${label(r)} confirmed in results: ${r.raceName}`,
+        tone: "done",
+        status: "Done. It now shows in the posted results.",
+        title: label(r),
+        race: r.raceName,
+        asked: changeRows(changes, toEvent),
+        details: [["Who", who], ["How", requestedBy]],
+        next: "Nothing needed.",
+      });
     } else if (!missing) {
       // Not in the posted results (before the race, hasn't finished, or no
       // bib). There is nothing to watch for, so confirm the write once and stop.
       await save({ verifyStatus: "not_in_results", verifiedAt: now, verifyNextAt: null });
-      await notifyReviewer(`${label(r)} applied in RunSignup: ${r.raceName}`, [
-        `${who}: ${describe(changes)}`,
-        requestedBy,
-        "The registration is updated in RunSignup. This person isn't in the posted results right now, so there is nothing to check there. If they finish later, their result will come through with the corrected details.",
-      ]);
+      await notifyReviewer({
+        subject: `${label(r)} applied in RunSignup: ${r.raceName}`,
+        tone: "done",
+        status: "Done. Updated in RunSignup.",
+        title: label(r),
+        race: r.raceName,
+        asked: changeRows(changes, toEvent),
+        details: [["Who", who], ["How", requestedBy]],
+        notes: ["This person isn't in the posted results right now, so there is nothing to check there. If they finish later, their result will come through with the corrected details."],
+        next: "Nothing needed.",
+      });
     } else if (r.verifyStatus === "waiting" && age >= ALERT_AFTER_MS) {
       alerted += 1;
       await save({ verifyStatus: "alerted", verifyNextAt: nextCheckAfter(appliedAt, now, true) });
-      await notifyReviewer(`Results not updated yet: ${r.raceName}`, [
-        `${who}: ${describe(changes)}`,
-        `This was written to RunSignup ${Math.round(age / 60000)} minutes ago, but the posted results still show the old ${missing.join(", ")}.`,
-        "RaceDay Scoring may not be running for this race. Re-sync and repost when you can.",
-      ]);
+      await notifyReviewer({
+        subject: `Results not updated yet: ${r.raceName}`,
+        tone: "problem",
+        status: "Heads up: the posted results haven't caught up",
+        title: "Results not updated yet",
+        race: r.raceName,
+        asked: changeRows(changes, toEvent),
+        details: [["Who", who]],
+        notes: [`This was saved to RunSignup ${Math.round(age / 60000)} minutes ago, but the posted results still show the old ${missing.join(", ")}.`],
+        next: "RaceDay Scoring may not be running for this race. Re-sync and repost when you can.",
+      });
     } else {
       await save({ verifyNextAt: nextCheckAfter(appliedAt, now, r.verifyStatus === "alerted") });
     }

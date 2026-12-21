@@ -38,60 +38,6 @@ export function runnerEmailConfigured(): boolean {
   return Boolean(transport());
 }
 
-export async function notifyReviewer(subject: string, lines: string[], opts?: { replyTo?: string }): Promise<boolean> {
-  const to = process.env.RESULTS_UPDATES_NOTIFY_EMAIL;
-  const t = transport();
-  if (!to || !t) return false;
-  try {
-    await t.mailer.sendMail({
-      from: t.from,
-      to,
-      replyTo: opts?.replyTo,
-      subject,
-      text: [...lines, "", `Review: ${reviewUrl()}`].join("\n"),
-    });
-    return true;
-  } catch (err) {
-    console.error("[results-updates] reviewer email failed", err instanceof Error ? err.message : err);
-    return false;
-  }
-}
-
-export async function sendRunnerConfirmation(to: string, raceName: string, link: string): Promise<boolean> {
-  const t = transport();
-  if (!t) return false;
-  try {
-    await t.mailer.sendMail({
-      from: t.from,
-      to,
-      subject: `Confirm your results update: ${raceName}`,
-      text: [
-        `Someone asked to update your registration details for ${raceName}.`,
-        "",
-        "If that was you, confirm here within 24 hours:",
-        link,
-        "",
-        "If it wasn't you, ignore this email and nothing will change.",
-        "",
-        "Run 4 a Cause race timing",
-      ].join("\n"),
-    });
-    return true;
-  } catch (err) {
-    console.error("[results-updates] runner email failed", err instanceof Error ? err.message : err);
-    return false;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Emails to the runner about what happened to their request.
-//
-// Privacy rule: these only ever repeat back what the runner (or Michelle)
-// typed for this request. Nothing from the registration as it was before is
-// included, so sending in bad details can never be used to fish out someone
-// else's information.
-// ---------------------------------------------------------------------------
-
 const BRAND = {
   name: "Run 4 a Cause",
   blue: "#2B3A9A",
@@ -107,6 +53,159 @@ export function escapeHtml(v: string): string {
   return v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
+
+const FONT = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
+const HEAD_FONT = "font-family:Poppins,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
+
+const para = (t: string) => `<p style="margin:0 0 14px;${FONT};font-size:16px;line-height:24px;color:${BRAND.ink}">${escapeHtml(t)}</p>`;
+
+/** A small heading above a block, in capitals. */
+const label = (t: string) =>
+  `<p style="margin:0 0 8px;${FONT};font-size:12px;line-height:16px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:${BRAND.muted}">${escapeHtml(t)}</p>`;
+
+/** Label and value pairs. Each pair stacks (label over value) so long values never squeeze on a phone. */
+function pairs(rows: Array<[string, string]>): string {
+  if (!rows.length) return "";
+  const body = rows
+    .map(([k, v], i) => {
+      const line = i === rows.length - 1 ? "" : `border-bottom:1px solid ${BRAND.border};`;
+      return (
+        `<tr><td style="padding:12px 16px;${line}">` +
+        `<div style="${FONT};font-size:13px;line-height:18px;color:${BRAND.muted}">${escapeHtml(k)}</div>` +
+        `<div style="${FONT};font-size:17px;line-height:24px;font-weight:600;color:${BRAND.ink};word-break:break-word">${escapeHtml(v)}</div>` +
+        `</td></tr>`
+      );
+    })
+    .join("");
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;background:#ffffff;border:1px solid ${BRAND.border};border-radius:10px;border-collapse:separate">${body}</table>`;
+}
+
+function buttonHtml(b: { label: string; url: string }): string {
+  return (
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 8px"><tr><td align="center" style="background:${BRAND.yellow};border-radius:10px">` +
+    `<a href="${escapeHtml(b.url)}" style="display:block;padding:15px 20px;${FONT};font-size:17px;font-weight:700;color:${BRAND.ink};text-decoration:none">${escapeHtml(b.label)}</a>` +
+    `</td></tr></table>`
+  );
+}
+
+/** The frame every results-update email shares: logo bar, heading, body, footer. */
+function frame(o: { preheader: string; kicker: string; heading: string; sub?: string; body: string; footer: string }): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light only"><meta name="supported-color-schemes" content="light only"></head>
+<body style="margin:0;padding:0;background:${BRAND.page}">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${BRAND.page};font-size:1px;line-height:1px">${escapeHtml(o.preheader)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.page}"><tr><td align="center" style="padding:20px 10px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid ${BRAND.border};border-radius:14px;overflow:hidden">
+<tr><td style="background:${BRAND.blue};padding:22px 24px 24px">
+<table role="presentation" cellpadding="0" cellspacing="0"><tr>
+<td style="background:#ffffff;border-radius:8px;padding:5px"><img src="${BRAND.logo}" alt="${BRAND.name}" height="36" style="display:block;height:36px;width:auto;border:0;${FONT};font-size:13px;font-weight:700;color:${BRAND.blue}"></td>
+<td style="padding-left:12px;${FONT};font-size:12px;line-height:16px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#ffffff">${escapeHtml(o.kicker)}</td>
+</tr></table>
+<h1 style="margin:18px 0 0;${HEAD_FONT};font-size:25px;line-height:31px;font-weight:700;color:#ffffff">${escapeHtml(o.heading)}</h1>
+${o.sub ? `<p style="margin:6px 0 0;${FONT};font-size:16px;line-height:22px;color:#DDE2F7">${escapeHtml(o.sub)}</p>` : ""}
+</td></tr>
+<tr><td style="background:${BRAND.yellow};height:5px;line-height:5px;font-size:5px">&nbsp;</td></tr>
+<tr><td style="padding:24px 24px 20px">
+${o.body}
+</td></tr>
+<tr><td style="padding:16px 24px;background:${BRAND.page};border-top:1px solid ${BRAND.border};${FONT};font-size:13px;line-height:19px;color:${BRAND.muted}">${escapeHtml(o.footer)}</td></tr>
+</table></td></tr></table></body></html>`;
+}
+
+// ---------------------------------------------------------------------------
+// Emails to the timer (Michelle). One layout: a coloured status line that says
+// at a glance whether she has to do anything, what was asked, who asked, and
+// the one next step.
+// ---------------------------------------------------------------------------
+
+export type ReviewerTone = "action" | "done" | "problem" | "info";
+
+const TONES: Record<ReviewerTone, { bg: string; ink: string; edge: string }> = {
+  action: { bg: "#FFF6CC", ink: "#5C4A00", edge: "#F4D312" },
+  done: { bg: "#E3F5EA", ink: "#14532D", edge: "#2E9E5B" },
+  problem: { bg: "#FDE8E8", ink: "#7A1C1C", edge: "#D64545" },
+  info: { bg: "#E8EBFA", ink: "#2B3A9A", edge: "#2B3A9A" },
+};
+
+export type ReviewerEmail = {
+  subject: string;
+  tone: ReviewerTone;
+  /** The status line, e.g. "Needs your approval" or "Done. Nothing to do." */
+  status: string;
+  /** What kind of update this is, e.g. "Unverified update". */
+  title: string;
+  race?: string;
+  /** What was asked for, as label and value pairs. */
+  asked?: Array<[string, string]>;
+  /** Who asked and how to reach them. */
+  details?: Array<[string, string]>;
+  /** Plain sentences of explanation. */
+  notes?: string[];
+  /** The one thing to do next (or that nothing is needed). */
+  next?: string;
+  /** Leave out the review page button (the request is not on that page). */
+  noButton?: boolean;
+  replyTo?: string;
+};
+
+/** The timer's email, as HTML plus a plain-text copy. Pure, so it can be tested. */
+export function renderReviewerEmail(e: ReviewerEmail): { html: string; text: string } {
+  const tone = TONES[e.tone];
+  const asked = (e.asked ?? []).filter(([, v]) => v);
+  const details = (e.details ?? []).filter(([, v]) => v);
+  const notes = (e.notes ?? []).filter(Boolean);
+  const body = [
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px"><tr><td style="background:${tone.bg};border-left:5px solid ${tone.edge};border-radius:8px;padding:12px 16px;${FONT};font-size:17px;line-height:24px;font-weight:700;color:${tone.ink}">${escapeHtml(e.status)}</td></tr></table>`,
+    asked.length ? label("What was asked") + pairs(asked) : "",
+    details.length ? label("Who and how") + pairs(details) : "",
+    notes.length ? label("Good to know") + notes.map(para).join("") : "",
+    e.next
+      ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 18px"><tr><td style="background:${BRAND.page};border:1px solid ${BRAND.border};border-radius:10px;padding:14px 16px">${label("What to do")}<div style="${FONT};font-size:16px;line-height:24px;color:${BRAND.ink}">${escapeHtml(e.next)}</div></td></tr></table>`
+      : "",
+    e.noButton ? "" : buttonHtml({ label: "Open the review page", url: reviewUrl() }),
+  ].join("\n");
+  const html = frame({
+    preheader: [e.status, ...asked.map(([k, v]) => `${k}: ${v}`)].join(" · "),
+    kicker: "Results updates",
+    heading: e.title,
+    sub: e.race,
+    body,
+    footer: "Sent by the results update form on ghosttiming.com, only to you.",
+  });
+  const text = [
+    `${e.title}${e.race ? `: ${e.race}` : ""}`,
+    e.status.toUpperCase(),
+    ...(asked.length ? ["", "WHAT WAS ASKED", ...asked.map(([k, v]) => `  ${k}: ${v}`)] : []),
+    ...(details.length ? ["", "WHO AND HOW", ...details.map(([k, v]) => `  ${k}: ${v}`)] : []),
+    ...(notes.length ? ["", ...notes] : []),
+    ...(e.next ? ["", `WHAT TO DO: ${e.next}`] : []),
+    ...(e.noButton ? [] : ["", `Review page: ${reviewUrl()}`]),
+  ].join("\n");
+  return { html, text };
+}
+
+export async function notifyReviewer(email: ReviewerEmail): Promise<boolean> {
+  const to = process.env.RESULTS_UPDATES_NOTIFY_EMAIL;
+  const t = transport();
+  if (!to || !t) return false;
+  const { html, text } = renderReviewerEmail(email);
+  try {
+    await t.mailer.sendMail({ from: t.from, to, replyTo: email.replyTo, subject: email.subject, text, html });
+    return true;
+  } catch (err) {
+    console.error("[results-updates] reviewer email failed", err instanceof Error ? err.message : err);
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Emails to the runner about their request.
+//
+// Privacy rule: these only ever repeat back what the runner (or Michelle)
+// typed for this request. Nothing from the registration as it was before is
+// included, so sending in bad details can never be used to fish out someone
+// else's information.
+// ---------------------------------------------------------------------------
+
 export type RunnerEmail = {
   subject: string;
   heading: string;
@@ -121,50 +220,46 @@ export type RunnerEmail = {
   /** Plain sentences under the details. */
   outro?: string[];
   button?: { label: string; url: string };
+  /** The race, shown under the heading. */
+  race?: string;
+  /** A short label above the label-and-value block. */
+  rowsLabel?: string;
 };
 
 /** The branded email, as HTML plus a plain-text copy. Pure, so it can be tested. */
 export function renderRunnerEmail(e: RunnerEmail): { html: string; text: string } {
-  const font = "font-family:Inter,'Segoe UI',Helvetica,Arial,sans-serif";
-  const p = (t: string) => `<p style="margin:0 0 14px;${font};font-size:16px;line-height:24px;color:${BRAND.ink}">${escapeHtml(t)}</p>`;
-  const rows = (e.rows ?? [])
-    .map(
-      ([k, v]) =>
-        `<tr><td style="padding:10px 14px;${font};font-size:14px;color:${BRAND.muted};border-bottom:1px solid ${BRAND.border};white-space:nowrap">${escapeHtml(k)}</td>` +
-        `<td style="padding:10px 14px;${font};font-size:16px;font-weight:600;color:${BRAND.ink};border-bottom:1px solid ${BRAND.border}">${escapeHtml(v)}</td></tr>`,
-    )
+  const rows = e.rows ?? [];
+  const bullets = (e.bullets ?? [])
+    .map((b) => `<tr><td valign="top" style="padding:0 10px 10px 0;${FONT};font-size:16px;line-height:24px;color:${BRAND.blue};font-weight:700">&#10003;</td><td style="padding:0 0 10px;${FONT};font-size:16px;line-height:24px;color:${BRAND.ink}">${escapeHtml(b)}</td></tr>`)
     .join("");
-  const bullets = (e.bullets ?? []).map((b) => `<li style="margin:0 0 8px;${font};font-size:16px;line-height:24px;color:${BRAND.ink}">${escapeHtml(b)}</li>`).join("");
-  const html = `<!doctype html><html><body style="margin:0;padding:0;background:${BRAND.page}">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.page}"><tr><td align="center" style="padding:24px 12px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid ${BRAND.border};border-radius:12px;overflow:hidden">
-<tr><td style="background:${BRAND.blue};padding:20px 24px">
-<table role="presentation" cellpadding="0" cellspacing="0"><tr>
-<td style="background:#ffffff;border-radius:8px;padding:6px"><img src="${BRAND.logo}" alt="${BRAND.name}" height="40" style="display:block;height:40px;width:auto;border:0;${font};font-size:13px;font-weight:700;color:${BRAND.blue}"></td>
-<td style="padding-left:14px;${font};font-size:13px;letter-spacing:0.08em;text-transform:uppercase;color:#ffffff">${BRAND.name} race timing</td>
-</tr></table>
-<h1 style="margin:16px 0 0;font-family:Poppins,'Segoe UI',Helvetica,Arial,sans-serif;font-size:24px;line-height:30px;color:#ffffff">${escapeHtml(e.heading)}</h1>
-</td></tr>
-<tr><td style="background:${BRAND.yellow};height:5px;line-height:5px;font-size:5px">&nbsp;</td></tr>
-<tr><td style="padding:24px">
-${e.intro.map(p).join("")}
-${rows ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 18px;border:1px solid ${BRAND.border};border-bottom:0;border-radius:8px;border-collapse:separate;overflow:hidden">${rows}</table>` : ""}
-${bullets ? `<ul style="margin:0 0 14px;padding-left:22px">${bullets}</ul>` : ""}
-${e.note ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 18px"><tr><td style="border-left:4px solid ${BRAND.yellow};background:${BRAND.page};padding:12px 14px;${font};font-size:15px;line-height:22px;color:${BRAND.ink}"><strong>Note from the timing team:</strong><br>${escapeHtml(e.note)}</td></tr></table>` : ""}
-${(e.outro ?? []).map(p).join("")}
-${e.button ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 4px"><tr><td style="background:${BRAND.yellow};border-radius:8px"><a href="${escapeHtml(e.button.url)}" style="display:inline-block;padding:12px 20px;${font};font-size:16px;font-weight:700;color:${BRAND.ink};text-decoration:none">${escapeHtml(e.button.label)}</a></td></tr></table>` : ""}
-</td></tr>
-<tr><td style="padding:16px 24px;border-top:1px solid ${BRAND.border};${font};font-size:13px;line-height:19px;color:${BRAND.muted}">Race timing by ${BRAND.name}. You are getting this because a results update was sent with this email address.</td></tr>
-</table></td></tr></table></body></html>`;
+  const body = [
+    e.intro.map(para).join(""),
+    rows.length ? (e.rowsLabel ? label(e.rowsLabel) : "") + pairs(rows) : "",
+    bullets ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 10px">${bullets}</table>` : "",
+    e.note
+      ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 20px"><tr><td style="border-left:5px solid ${BRAND.yellow};background:${BRAND.page};border-radius:8px;padding:14px 16px">${label("A note from the timing team")}<div style="${FONT};font-size:16px;line-height:24px;color:${BRAND.ink}">${escapeHtml(e.note)}</div></td></tr></table>`
+      : "",
+    e.button ? buttonHtml(e.button) : "",
+    (e.outro ?? []).map(para).join(""),
+  ].join("\n");
+  const html = frame({
+    preheader: e.intro[0] ?? e.heading,
+    kicker: "Race timing",
+    heading: e.heading,
+    sub: e.race,
+    body,
+    footer: `Race timing by ${BRAND.name}. You are getting this because a results update was sent with this email address.`,
+  });
   const text = [
     e.heading,
+    ...(e.race ? [e.race] : []),
     "",
     ...e.intro,
-    ...(e.rows?.length ? ["", ...e.rows.map(([k, v]) => `${k}: ${v}`)] : []),
+    ...(rows.length ? ["", ...rows.map(([k, v]) => `${k}: ${v}`)] : []),
     ...(e.bullets?.length ? ["", ...e.bullets.map((b) => `- ${b}`)] : []),
     ...(e.note ? ["", `Note from the timing team: ${e.note}`] : []),
-    ...(e.outro?.length ? ["", ...e.outro] : []),
     ...(e.button ? ["", `${e.button.label}: ${e.button.url}`] : []),
+    ...(e.outro?.length ? ["", ...e.outro] : []),
     "",
     `${BRAND.name} race timing`,
   ].join("\n");
@@ -190,4 +285,20 @@ export async function sendRunnerEmail(to: string, email: RunnerEmail): Promise<b
     console.error("[results-updates] runner email failed", err instanceof Error ? err.message : err);
     return false;
   }
+}
+
+/** The confirmation link. It names the race only: nothing from the registration. */
+export function confirmationEmail(raceName: string, link: string): RunnerEmail {
+  return {
+    subject: `Confirm your results update: ${raceName}`,
+    heading: "One tap to confirm",
+    race: raceName,
+    intro: ["Someone asked to update your race details. If that was you, tap the button and we'll take it from there."],
+    button: { label: "Yes, confirm my update", url: link },
+    outro: ["The button works for 24 hours.", "If it wasn't you, ignore this email and nothing will change."],
+  };
+}
+
+export async function sendRunnerConfirmation(to: string, raceName: string, link: string): Promise<boolean> {
+  return sendRunnerEmail(to, confirmationEmail(raceName, link));
 }
