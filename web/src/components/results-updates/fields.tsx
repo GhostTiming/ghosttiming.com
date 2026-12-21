@@ -47,7 +47,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
     <label className="block text-sm text-muted">
       {label}
       {children}
-      {hint ? <span className="mt-1 block text-xs text-muted">{hint}</span> : null}
+      {hint ? <span className="mt-1 block text-sm text-muted">{hint}</span> : null}
     </label>
   );
 }
@@ -309,6 +309,7 @@ export function OutcomeBox({ outcome }: { outcome: Outcome }) {
   const review = outcome.kind === "needs_review";
   return (
     <div
+      role="status"
       className={`rounded-xl border p-3 text-sm ${
         good ? "border-ok-border bg-ok-bg" : review ? "border-warn-border bg-warn-bg" : "border-border bg-card"
       }`}

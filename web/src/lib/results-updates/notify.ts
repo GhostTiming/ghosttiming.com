@@ -1,7 +1,8 @@
 import nodemailer from "nodemailer";
+import { getCache } from "@vercel/functions";
 import { db } from "@/db";
-import { eq } from "drizzle-orm";
-import { updateMessages, updateOutbox } from "@/db/schema";
+import { and, asc, eq, gt, ne } from "drizzle-orm";
+import { updateMessages, updateOutbox, updateRequests } from "@/db/schema";
 
 /**
  * Email for results updates, through the same SMTP settings as the contact form.
@@ -100,10 +101,44 @@ async function deliver(m: Outgoing): Promise<{ sent: boolean; via: "gmail" | "sm
   if (!t) return { sent: false, via: null };
   try {
     await t.mailer.sendMail({ from: t.from, to: m.to, replyTo: m.replyTo, subject: m.subject, text: m.text, html: m.html });
+    await warnBackupSenderInUse(t);
     return { sent: true, via: "smtp" };
   } catch (err) {
     console.error("[results-updates] email failed", err instanceof Error ? err.message : err);
     return { sent: false, via: null };
+  }
+}
+
+const BACKUP_WARNING_KEY = "results-updates:v1:backup-sender-warned";
+const BACKUP_WARNING_EVERY_SEC = 12 * 60 * 60;
+
+/**
+ * Gmail is the intended sender. When an email had to go through the backup
+ * mail server instead, the timer is told, at most once every twelve hours, so
+ * a lapsed Google connection never goes unnoticed. Never throws.
+ */
+async function warnBackupSenderInUse(t: NonNullable<ReturnType<typeof transport>>): Promise<void> {
+  const to = process.env.RESULTS_UPDATES_NOTIFY_EMAIL;
+  if (!to || process.env.RESULTS_UPDATES_GMAIL === "off") return;
+  try {
+    const cache = getCache();
+    if (await cache.get(BACKUP_WARNING_KEY)) return;
+    await cache.set(BACKUP_WARNING_KEY, Date.now(), { ttl: BACKUP_WARNING_EVERY_SEC });
+    const { html, text } = renderReviewerEmail({
+      subject: "Results update emails are going out through the backup sender",
+      tone: "problem",
+      status: "Heads up: your Gmail is not sending these",
+      title: "Backup sender in use",
+      notes: [
+        "A results update email could not be sent through the Gmail account connected in the CRM, so it went out through the website's backup mail server. It was delivered, but it comes from the website's address and does not show in your Sent mail.",
+        "The usual cause is that the Google connection in the CRM has expired.",
+      ],
+      next: "Sign in to the CRM and reconnect Google for the mailbox that sends results updates. You will get this reminder at most twice a day until Gmail is sending again.",
+      noButton: true,
+    });
+    await t.mailer.sendMail({ from: t.from, to, subject: "Results update emails are going out through the backup sender", text, html });
+  } catch (err) {
+    console.error("[results-updates] backup sender warning failed", err instanceof Error ? err.message : err);
   }
 }
 
@@ -345,6 +380,8 @@ export type RunnerEmail = {
   race?: string;
   /** A short label above the label-and-value block. */
   rowsLabel?: string;
+  /** Why the person is getting this email, when it is not because they typed this address. */
+  footer?: string;
 };
 
 /** The branded email, as HTML plus a plain-text copy. Pure, so it can be tested. */
@@ -369,7 +406,7 @@ export function renderRunnerEmail(e: RunnerEmail): { html: string; text: string 
     heading: e.heading,
     sub: e.race,
     body,
-    footer: `Race timing by ${BRAND.name}. You are getting this because a results update was sent with this email address.`,
+    footer: e.footer ?? `Race timing by ${BRAND.name}. You are getting this because a results update was sent with this email address.`,
   });
   const text = [
     e.heading,
@@ -395,22 +432,97 @@ export async function sendRunnerEmail(to: string, email: RunnerEmail, log?: Mess
   return out.sent;
 }
 
-/** The confirmation link. It names the race only: nothing from the registration. */
-export function confirmationEmail(raceName: string, link: string): RunnerEmail {
+/**
+ * The confirmation link. It shows exactly what was asked for, in the words
+ * that were typed on the form, so the person can see what they are agreeing
+ * to. Nothing from the registration itself is included.
+ */
+export function confirmationEmail(raceName: string, link: string, asked: Array<[string, string]> = []): RunnerEmail {
   return {
     subject: `Confirm your results update: ${raceName}`,
-    heading: "One tap to confirm",
+    heading: "Is this your update?",
     race: raceName,
-    intro: ["Someone asked to update your race details. If that was you, tap the button and we'll take it from there."],
-    button: { label: "Yes, confirm my update", url: link },
-    outro: ["The button works for 24 hours.", "If it wasn't you, ignore this email and nothing will change."],
+    intro: [
+      asked.length
+        ? "Someone asked to update your race details. Here is exactly what they asked for:"
+        : "Someone asked to update your race details.",
+    ],
+    rowsLabel: "What was asked",
+    rows: asked,
+    button: { label: "Review and confirm", url: link },
+    outro: [
+      "Nothing changes unless you confirm. The button opens a page that shows this again, with a Confirm button and a This wasn't me button.",
+      "The button works for 24 hours. If this wasn't you, you can also just ignore this email.",
+    ],
+    footer: `Race timing by ${BRAND.name}. You are getting this because your bib number or name was entered on the results update form for this race.`,
   };
 }
 
-export async function sendRunnerConfirmation(to: string, raceName: string, link: string, requestId?: string): Promise<boolean> {
+export async function sendRunnerConfirmation(
+  to: string,
+  raceName: string,
+  link: string,
+  requestId?: string,
+  asked: Array<[string, string]> = [],
+): Promise<boolean> {
   return sendRunnerEmail(
     to,
-    confirmationEmail(raceName, link),
+    confirmationEmail(raceName, link, asked),
     requestId ? { requestId, kind: "confirm_link", sentTo: "The email on their registration", redact: link } : undefined,
   );
+}
+
+/** How long an unsent email keeps being retried. */
+const RESEND_FOR_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * Cron: try again to send emails that failed on both mail routes. The saved
+ * copy holds the words but not the styled layout or a registration's address,
+ * so what can be resent is: anything to the timer, and outcome emails to the
+ * address the runner typed. A confirmation link is never resent (its private
+ * link is not kept); those requests reach the timer through the unconfirmed
+ * alert instead. Returns how many went out.
+ */
+export async function resendUnsent(now = new Date()): Promise<number> {
+  const waiting = await db
+    .select({
+      id: updateMessages.id,
+      audience: updateMessages.audience,
+      subject: updateMessages.subject,
+      body: updateMessages.body,
+      lookupKey: updateRequests.lookupKey,
+    })
+    .from(updateMessages)
+    .innerJoin(updateRequests, eq(updateRequests.id, updateMessages.requestId))
+    .where(
+      and(
+        eq(updateMessages.sent, false),
+        ne(updateMessages.kind, "confirm_link"),
+        gt(updateMessages.createdAt, new Date(now.getTime() - RESEND_FOR_MS)),
+      ),
+    )
+    .orderBy(asc(updateMessages.createdAt))
+    .limit(20);
+  let sent = 0;
+  for (const m of waiting) {
+    const timer = m.audience === "timer";
+    const typed = (m.lookupKey as { contact_email?: unknown } | null)?.contact_email;
+    const to = timer ? process.env.RESULTS_UPDATES_NOTIFY_EMAIL : typeof typed === "string" && typed.includes("@") ? typed : undefined;
+    if (!to) continue;
+    const html = `<div style="${FONT};font-size:16px;line-height:24px;color:${BRAND.ink};white-space:pre-wrap">${escapeHtml(m.body)}</div>`;
+    const out = await deliver({
+      to,
+      replyTo: timer ? undefined : process.env.RESULTS_UPDATES_NOTIFY_EMAIL || undefined,
+      subject: m.subject,
+      text: m.body,
+      html,
+    });
+    if (!out.sent) continue;
+    sent += 1;
+    await db
+      .update(updateMessages)
+      .set({ sent: true, via: out.via })
+      .where(and(eq(updateMessages.id, m.id), eq(updateMessages.sent, false)));
+  }
+  return sent;
 }

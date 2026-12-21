@@ -6,9 +6,11 @@ import { PendingSubmitButton } from "@/components/pending-submit-button";
 import { getPool } from "@/db";
 import { requireAdminConsole } from "@/lib/auth/server";
 import {
+  HISTORY_LIMIT,
   INFO_ASK_OPTIONS,
   actionsForStatus,
   awardSourceLabel,
+  countUnsentEmails,
   countUpdatesByTab,
   crewUpdateUrl,
   describeUpdate,
@@ -140,7 +142,13 @@ function Emails({ messages }: { messages: UpdateMessageRow[] }) {
                   {message.audience === "runner" ? "To the runner" : "To you"}
                 </span>
                 <span className="font-medium">{messageKindLabels[message.kind] ?? message.subject}</span>
-                {message.sent ? null : (
+                {message.sent ? (
+                  message.via ? (
+                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
+                      {message.via === "gmail" ? "Sent by your Gmail" : "Sent by the backup sender"}
+                    </span>
+                  ) : null
+                ) : (
                   <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">Did not send</span>
                 )}
                 <span className="text-xs text-slate-500">{formatWhen(message.createdAt)}</span>
@@ -185,6 +193,9 @@ function RequestCard({ request, tab, messages }: { request: UpdateRequestRow; ta
             </h2>
             {request.unverified ? (
               <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-800">Unverified</span>
+            ) : null}
+            {request.unconfirmed ? (
+              <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-800">Not confirmed by runner</span>
             ) : null}
             <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_BADGE[request.status] ?? STATUS_BADGE.applying}`}>
               {updateStatusLabels[request.status] ?? request.status}
@@ -359,7 +370,9 @@ function RequestCard({ request, tab, messages }: { request: UpdateRequestRow; ta
                 ? "No registration matched, so approving changes nothing: it moves this to To do by hand. Reject it if it's junk."
                 : changes.finish_time !== undefined
                   ? "A finish time is fixed in scoring, not RunSignup. Approving moves this to To do by hand; press I entered it by hand once the time is fixed, and the runner is emailed."
-                  : "Approving backs up the registration, then writes the change to RunSignup. You can correct the values first."}
+                  : request.unconfirmed
+                    ? "The runner has NOT confirmed this by email, so it may have come from someone else. Approving still backs up the registration and writes the change to RunSignup."
+                    : "Approving backs up the registration, then writes the change to RunSignup. You can correct the values first."}
             </span>
           </div>
         </form>
@@ -492,7 +505,8 @@ export default async function ResultsUpdatesPage({
   const tab = parseUpdateTab(params.show);
   const notice = typeof params.notice === "string" ? params.notice.slice(0, 300) : "";
   const pool = getPool();
-  const [counts, requests, races] = await Promise.all([
+  const [unsentEmails, counts, requests, races] = await Promise.all([
+    countUnsentEmails(pool),
     countUpdatesByTab(pool),
     tab === "races" ? Promise.resolve([] as UpdateRequestRow[]) : listUpdateRequests(pool, tab),
     tab === "races" ? listUpdateRaces(pool) : Promise.resolve([] as UpdateRaceRow[]),
@@ -526,6 +540,18 @@ export default async function ResultsUpdatesPage({
         </p>
       ) : null}
 
+      {unsentEmails ? (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
+          {unsentEmails} email{unsentEmails === 1 ? "" : "s"} from the last week did not send. The website keeps retrying for two hours. Open History and
+          look for the red &ldquo;Did not send&rdquo; tag to see which.
+        </p>
+      ) : null}
+      {tab === "history" && requests.length >= HISTORY_LIMIT ? (
+        <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
+          Showing the latest {HISTORY_LIMIT.toLocaleString("en-US")} updates. Older ones are still saved but are not listed here.
+        </p>
+      ) : null}
+
       {tab === "races" ? (
         <section className="space-y-3">
           <p className="text-sm text-slate-600">
@@ -541,7 +567,8 @@ export default async function ResultsUpdatesPage({
             </p>
             <p className="mt-2 text-sm text-slate-600">
               Put this one link on any results page. It works out which race the runner came from. When the results site
-              doesn&apos;t pass that along, the runner taps their race from the list of races taking updates.
+              doesn&apos;t pass that along, the runner gets a short form that comes straight to you. Races are never listed
+              publicly.
             </p>
           </div>
           {races.length === 0 ? (

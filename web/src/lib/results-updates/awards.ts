@@ -309,12 +309,14 @@ export function assessImpact(input: {
 }): Impact {
   const { rows, divisions, changes } = input;
   const reasons: string[] = [];
+  const me = input.bib ? rows.find((r) => r.bib === input.bib) : undefined;
   const impact = (affects: boolean): Impact => ({
     affects_awards: affects,
     reasons,
     results_posted: input.resultsPosted,
     award_source: input.source,
     categories: divisions.map((d) => d.name),
+    finisher: Boolean(me),
   });
 
   if (changes.bib !== undefined) reasons.push(`Gives them bib ${changes.bib}, which attaches that bib's finish time to this person.`);
@@ -323,7 +325,6 @@ export function assessImpact(input: {
   if (changes.other !== undefined) reasons.push("Typed in their own words, so it needs a person to read it.");
   if (changes.age === undefined && changes.gender === undefined) return impact(reasons.length > 0);
 
-  const me = input.bib ? rows.find((r) => r.bib === input.bib) : undefined;
   if (!me) {
     // Not a finisher (or no results yet): fixing their details can't move an award.
     return impact(reasons.length > 0);
@@ -379,4 +380,47 @@ export function assessImpact(input: {
   }
 
   return impact(reasons.length > 0);
+}
+
+/**
+ * For someone with no posted result yet: would this age or gender change put
+ * them in a different award category once they finish? Judged from the
+ * booking's scoring setup (age groups, and awards with an age floor such as
+ * masters).
+ *
+ * true = yes, false = no, null = can't tell (no scoring setup, or no age on
+ * file to compare with). Callers treat null like true: anything uncertain goes
+ * to a person.
+ */
+export function changesAwardCategory(
+  before: { age?: number | null; gender?: string | null },
+  changes: RequestedChanges,
+  crm: CrmScoring | null | undefined,
+): boolean | null {
+  if (changes.age === undefined && changes.gender === undefined) return false;
+  const oldGender = normGender(before.gender);
+  const newGender = changes.gender !== undefined ? normGender(changes.gender) : oldGender;
+  if (changes.gender !== undefined && newGender !== oldGender) return true;
+  if (changes.age === undefined) return false;
+  const oldAge = before.age ?? null;
+  const newAge = changes.age;
+  if (oldAge === null) return null;
+  if (oldAge === newAge) return false;
+  const bands = (crm?.ageGroups ?? []).filter((b) => !isContactTimerBand(b));
+  const floors = (crm?.awards ?? []).filter((a) => a.minAge != null);
+  if (!bands.length && !floors.length) return null;
+  const bandOf = (age: number) =>
+    bands.findIndex((b) => {
+      const genders = crmGenders(b.genders);
+      if (newGender && !genders.includes(newGender) && !genders.includes(null)) return false;
+      const min = (b.minAge ?? 0) <= 1 ? 0 : (b.minAge ?? 0);
+      const max = b.maxAge == null || b.maxAge >= 99 ? Infinity : b.maxAge;
+      return age >= min && age <= max;
+    });
+  if (bands.length && bandOf(oldAge) !== bandOf(newAge)) return true;
+  for (const award of floors) {
+    const inside = (age: number) => age >= (award.minAge ?? 0) && (award.maxAge == null || award.maxAge >= 99 || age <= award.maxAge);
+    if (inside(oldAge) !== inside(newAge)) return true;
+  }
+  return false;
 }

@@ -72,6 +72,8 @@ export type UpdateRequestRow = {
   attachmentIds: string[];
   /** No registration matched, so nothing was checked or confirmed by email. */
   unverified: boolean;
+  /** A registration matched, but the runner never tapped their confirmation link. */
+  unconfirmed: boolean;
   finalChanges: UpdateChanges | null;
   before: { bib?: string; first_name?: string; last_name?: string; age?: number | null; gender?: string; event_name?: string | null; to_event_name?: string } | null;
   impact: UpdateImpact | null;
@@ -169,6 +171,21 @@ export async function countUpdatesByTab(pool: Pool): Promise<Record<Exclude<Upda
   return counts;
 }
 
+/** The most updates History loads at once. The page says so when it is reached. */
+export const HISTORY_LIMIT = 2000;
+
+/** Emails from the last week that failed on both mail routes and have not gone out since. */
+export async function countUnsentEmails(pool: Pool): Promise<number> {
+  try {
+    const result = await pool.query<{ count: string }>(
+      `SELECT count(*)::text AS count FROM public.update_messages WHERE sent = false AND created_at > now() - interval '7 days'`,
+    );
+    return Number(result.rows[0]?.count ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
 export async function listUpdateRequests(pool: Pool, tab: Exclude<UpdateTab, "races">): Promise<UpdateRequestRow[]> {
   try {
     const result = await pool.query<UpdateRequestRow>(
@@ -183,6 +200,7 @@ export async function listUpdateRequests(pool: Pool, tab: Exclude<UpdateTab, "ra
           r.requested,
           r.lookup_key AS "lookupKey",
           (r.registration_id IS NULL) AS "unverified",
+          (r.registration_id IS NOT NULL AND r.source = 'runner' AND r.confirmed_at IS NULL) AS "unconfirmed",
           COALESCE((SELECT array_agg(a.id::text ORDER BY a.created_at) FROM public.update_attachments a WHERE a.request_id = r.id), '{}') AS "attachmentIds",
           r.final_changes AS "finalChanges",
           r.before,
@@ -201,7 +219,7 @@ export async function listUpdateRequests(pool: Pool, tab: Exclude<UpdateTab, "ra
         LEFT JOIN crm.bookings b ON b.occurrence_id = r.occurrence_id
         WHERE r.status = ANY($1::text[])
         ORDER BY r.created_at DESC
-        LIMIT ${tab === "history" ? 500 : 200}
+        LIMIT ${tab === "history" ? HISTORY_LIMIT : 200}
       `,
       [TAB_STATUSES[tab]],
     );
@@ -222,6 +240,8 @@ export type UpdateMessageRow = {
   body: string;
   sentTo: string;
   sent: boolean;
+  /** Which mail route sent it: "gmail" (the connected Gmail) or "smtp" (the website's backup sender). */
+  via: string | null;
   createdAt: string;
 };
 
@@ -231,6 +251,7 @@ export const messageKindLabels: Record<string, string> = {
   more_info: "Asked for more information",
   declined: "Declined",
   needs_you: "Needs you",
+  not_me: "Runner said it wasn't them",
   unconfirmed: "Runner hasn't confirmed",
   done: "Done",
   problem: "Problem",
@@ -244,7 +265,7 @@ export async function listUpdateMessages(pool: Pool, requestIds: string[]): Prom
     const result = await pool.query<UpdateMessageRow>(
       `
         SELECT m.id::text, m.request_id::text AS "requestId", m.audience, m.kind, m.subject, m.body,
-               m.sent_to AS "sentTo", m.sent, m.created_at::text AS "createdAt"
+               m.sent_to AS "sentTo", m.sent, m.via, m.created_at::text AS "createdAt"
         FROM public.update_messages m
         WHERE m.request_id = ANY($1::uuid[])
         ORDER BY m.created_at
@@ -266,12 +287,17 @@ export async function listUpdateMessages(pool: Pool, requestIds: string[]): Prom
 export function groupByRace<T extends { occurrenceId: string; raceName: string }>(rows: T[]): Array<{ occurrenceId: string; raceName: string; rows: T[] }> {
   const groups = new Map<string, { occurrenceId: string; raceName: string; rows: T[] }>();
   for (const row of rows) {
-    const group = groups.get(row.occurrenceId);
+    // Backup-form messages with no booking share one placeholder id: keep those apart by the race as typed.
+    const key = row.occurrenceId === NO_BOOKING ? `${NO_BOOKING}:${row.raceName.trim().toLowerCase()}` : row.occurrenceId;
+    const group = groups.get(key);
     if (group) group.rows.push(row);
-    else groups.set(row.occurrenceId, { occurrenceId: row.occurrenceId, raceName: row.raceName, rows: [row] });
+    else groups.set(key, { occurrenceId: key, raceName: row.raceName, rows: [row] });
   }
   return [...groups.values()];
 }
+
+/** The placeholder the website's backup form files a message under when the race could not be worked out. */
+export const NO_BOOKING = "00000000-0000-0000-0000-000000000000";
 
 export type UpdateRaceRow = {
   occurrenceId: string;

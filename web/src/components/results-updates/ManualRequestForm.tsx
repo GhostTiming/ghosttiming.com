@@ -55,7 +55,7 @@ export function ManualRequestForm({
 
   if (done) {
     return (
-      <div className="rounded-xl border border-ok-border bg-ok-bg p-3 text-sm">
+      <div role="status" className="rounded-xl border border-ok-border bg-ok-bg p-3 text-sm">
         Thanks, we have it. Someone on the timing team will read it and reach you at the email you gave.
       </div>
     );
@@ -85,7 +85,11 @@ export function ManualRequestForm({
         <textarea className={`${inputClass} min-h-28`} rows={4} required maxLength={2000} value={message} onChange={(e) => setMessage(e.target.value)} />
       </Field>
       <input type="text" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" value={website} onChange={(e) => setWebsite(e.target.value)} />
-      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      ) : null}
       <button type="submit" disabled={busy} className={primaryButtonClass}>
         {busy ? "Sending…" : "Send to the timing team"}
       </button>

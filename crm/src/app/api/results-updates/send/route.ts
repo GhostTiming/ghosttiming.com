@@ -84,8 +84,10 @@ export async function POST(request: Request) {
       body: row.body_text,
       html: row.body_html,
     });
+    const replyTo = (row.reply_to ?? "").replace(/[\r\n]+/g, " ").trim();
     const withReplyTo = row.reply_to && row.reply_to.toLowerCase() !== token.googleEmail.toLowerCase()
-      ? mime.replace(/^To: /m, `Reply-To: ${row.reply_to.replace(/[\r\n]+/g, " ")}\r\nTo: `)
+      ? // A function, so a "$" in the address is never read as a replacement pattern.
+        mime.replace(/^To: /m, () => `Reply-To: ${replyTo}\r\nTo: `)
       : mime;
     await sendGmailMessage(token.accessToken, { raw: encodeGmailRaw(withReplyTo) });
     return NextResponse.json({ sent: true });

@@ -72,7 +72,10 @@ describe("no dead ends", () => {
   it("labels every email to the reviewer by how far it was checked", () => {
     expect(updateLabel({ source: "runner", registrationId: null })).toBe("Unverified update");
     expect(updateLabel({ source: "crew", registrationId: null })).toBe("Unverified update");
-    expect(updateLabel({ source: "runner", registrationId: "55" })).toBe("Verified update");
+    expect(updateLabel({ source: "runner", registrationId: "55", confirmedAt: new Date() })).toBe("Verified update");
+    // A registration matched but the runner never tapped their link: never called verified.
+    expect(updateLabel({ source: "runner", registrationId: "55" })).toBe("Unconfirmed update");
+    expect(updateLabel({ source: "runner", registrationId: "55", confirmedAt: null })).toBe("Unconfirmed update");
     expect(updateLabel({ source: "crew", registrationId: "55" })).toBe("Crew update");
   });
 });

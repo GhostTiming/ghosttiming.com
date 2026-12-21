@@ -15,10 +15,24 @@ const crewOnly = [
 
 const nextConfig = {
   async headers() {
-    return crewOnly.map((source) => ({
-      source,
-      headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }],
-    }));
+    return [
+      ...crewOnly.map((source) => ({
+        source,
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }],
+      })),
+      // The results update form and its confirm page must never be shown inside another site's
+      // frame (a hidden frame could trick someone into pressing Confirm), and the confirm link in
+      // the address must not be passed on to other sites.
+      {
+        source: "/results/update/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "Referrer-Policy", value: "same-origin" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+        ],
+      },
+    ];
   },
 };
 

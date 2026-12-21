@@ -1,10 +1,11 @@
 import { and, desc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { updateActions, updateMessages, updateRequests } from "@/db/schema";
-import { assessImpact, divisionsFromCrm, divisionsFromResults } from "./awards";
+import { assessImpact, changesAwardCategory, divisionsFromCrm, divisionsFromResults } from "./awards";
 import { markWorkDue } from "./pending-flag";
 import { notifyReviewer, sendRunnerConfirmation, siteUrl } from "./notify";
-import { INFO_ASKS, emailRunnerApplied, emailRunnerDeclined, emailRunnerMoreInfo, runnerContact } from "./outcome-email";
+import { INFO_ASKS, confirmedRows, emailRunnerApplied, emailRunnerDeclined, emailRunnerMoreInfo, runnerContact } from "./outcome-email";
+import { allowHitShared } from "./rate-limit";
 import { getRace as getCrmRace, scoringForEvent, type UpdateRace } from "./races";
 import {
   applyToRunSignup,
@@ -46,8 +47,16 @@ export type SubmitOutcome =
 /** The outcome, plus the saved request's id (server only: used to attach the runner's proof). */
 export type Submitted = SubmitOutcome & { requestId?: string };
 
+/**
+ * The one reply every runner gets, whatever was found. It must not change with
+ * what matched, or the form could be used to check who is registered, which
+ * email is on a registration, or what age is on file.
+ */
 const RUNNER_GENERIC =
-  "Thanks, we have your request. If it matched a registration under a different email address, a confirmation link went to that address, so check that inbox. Otherwise the timing team will review it and reach you at the email you gave.";
+  "Thanks, we have your request. If it matched a registration, a confirmation link was emailed to the address on that registration, so check your inbox (and the inbox of any other address you may have signed up with). Otherwise the timing team will review it and reach you at the email you gave.";
+
+/** Confirmation links one race can send in an hour, across every registration. */
+const RACE_LINKS_PER_HOUR = 300;
 
 /** A runner's registration gets at most this many confirmation emails a day, and one every few minutes. */
 const RUNNER_EMAILS_PER_DAY = 3;
@@ -120,9 +129,11 @@ export function sanitizeProofUrl(raw: unknown): string | null {
 }
 
 /** "Verified update" (runner clicked their email link), "Crew update", or "Unverified update" (no registration matched). */
-export function updateLabel(row: { source: string; registrationId: string | null }): string {
+export function updateLabel(row: { source: string; registrationId: string | null; confirmedAt?: Date | string | null }): string {
   if (!row.registrationId) return "Unverified update";
-  return row.source === "crew" ? "Crew update" : "Verified update";
+  if (row.source === "crew") return "Crew update";
+  // A registration matched, but the runner never tapped their confirmation link.
+  return row.confirmedAt ? "Verified update" : "Unconfirmed update";
 }
 
 const GENDER_WORDS: Record<string, string> = { F: "Female", M: "Male", X: "Non-binary" };
@@ -156,8 +167,10 @@ function lookupWords(key: LookupKey): string {
 export function onlyRealChanges(changes: RequestedChanges, p: ParticipantRecord): RequestedChanges {
   const out: RequestedChanges = { ...changes };
   const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-  if (out.first_name !== undefined && same(out.first_name, p.first_name)) delete out.first_name;
-  if (out.last_name !== undefined && same(out.last_name, p.last_name)) delete out.last_name;
+  // Names are compared exactly: "JOHN SMITH" to "John Smith" is a real fix.
+  const sameName = (a: string, b: string) => a.trim() === b.trim();
+  if (out.first_name !== undefined && sameName(out.first_name, p.first_name)) delete out.first_name;
+  if (out.last_name !== undefined && sameName(out.last_name, p.last_name)) delete out.last_name;
   if (out.age !== undefined && out.age === p.age) delete out.age;
   if (out.gender !== undefined && same(out.gender, p.gender)) delete out.gender;
   if (out.bib !== undefined && out.bib === p.bib) delete out.bib;
@@ -226,7 +239,7 @@ export async function submitUpdate(input: {
   const providerRaceId = first.providerRaceId;
   let found: MatchResult;
   try {
-    found = await matchParticipant(providerRaceId, input.key, input.contactEmail);
+    found = await matchParticipant(providerRaceId, input.key, input.contactEmail, { requireNameOrEmail: source === "runner" });
   } catch (err) {
     // RunSignup is down or refused us: the request is still kept, for Michelle to sort out.
     console.error("[results-updates] lookup failed", err instanceof Error ? err.message : err);
@@ -249,12 +262,7 @@ export async function submitUpdate(input: {
   const p = found.match;
   // Found by name while wearing a bib that isn't on their registration: the fix is to give them that bib.
   const wearing = found.how === "name" && input.key.bib && input.key.bib !== p.bib ? input.key.bib : undefined;
-  // The email typed is the one on the registration: they can be told plainly that a link is coming.
-  const ownEmail = Boolean(input.contactEmail && p.email && input.contactEmail.trim().toLowerCase() === p.email.trim().toLowerCase());
-  const runnerSent = (): SubmitOutcome => ({
-    kind: "awaiting_email",
-    message: ownEmail ? `We found your registration and emailed a confirmation link to ${input.contactEmail}. Click it to finish. Nothing changes until you do.` : RUNNER_GENERIC,
-  });
+  const runnerSent = (): SubmitOutcome => ({ kind: "awaiting_email", message: RUNNER_GENERIC });
   // Two bookings can share one RunSignup race (Saturday 5K, Sunday half): file it under the one with this distance.
   const race = input.races.find((r) => r.distances.some((d) => d.providerEventId === p.event_id)) ?? first;
 
@@ -275,19 +283,21 @@ export async function submitUpdate(input: {
   const changes = onlyRealChanges(asked, p);
   if (!Object.keys(changes).length) {
     if (source !== "runner") return { kind: "no_change", message: "Nothing to change: the registration already has that." };
-    // Nothing to change, but it is still kept and Michelle is told. Only someone using the registration's own email is told why.
-    return fileUnverified(
-      input,
-      "A registration matched, but it already has the details that were asked for, so there was nothing to change.",
-      ownEmail
-        ? "We found your registration and it already has those details, so nothing needed changing. The timing team has been told, in case something else is wrong."
-        : undefined,
-    );
+    // Nothing to change, but it is still kept and Michelle is told. The runner gets the usual reply.
+    return fileUnverified(input, "A registration matched, but it already has the details that were asked for, so there was nothing to change.");
   }
 
   // Confirmation links are capped per registration so nobody's inbox can be flooded. Past the cap the
   // request is not dropped: it skips the link and waits for Michelle, who can approve it as usual.
-  const overLimit = source === "runner" && !(await runnerEmailAllowed(providerRaceId, p.registration_id, new Date()));
+  let limitNote = "";
+  if (source === "runner") {
+    if (!(await runnerEmailAllowed(providerRaceId, p.registration_id, new Date()))) {
+      limitNote = "this registration was already sent a confirmation link in the last few minutes, or 3 today, so no new link went out.";
+    } else if (!(await allowHitShared(`confirm-links:${providerRaceId}`, RACE_LINKS_PER_HOUR, 60 * 60 * 1000))) {
+      limitNote = `this race has already sent ${RACE_LINKS_PER_HOUR} confirmation links in the last hour, so no new link went out.`;
+    }
+  }
+  const overLimit = Boolean(limitNote);
 
   const [row] = await db
     .insert(updateRequests)
@@ -310,7 +320,7 @@ export async function submitUpdate(input: {
             impact: {
               affects_awards: true,
               reasons: [
-                "Not confirmed by the runner: this registration was already sent a confirmation link in the last few minutes, or 3 today, so no new link went out.",
+                `Not confirmed by the runner: ${limitNote}`,
                 "Approve it to make the change, or reject it.",
               ],
               results_posted: false,
@@ -333,21 +343,26 @@ export async function submitUpdate(input: {
       race: race.name,
       asked: changeRows(changes),
       details: [["From", "A runner (not confirmed)"], ["They entered", lookupWords(input.key)], ["Their email", input.contactEmail ?? ""], ...proofRows(input)],
-      notes: ["It matched a registration, but that registration has already been sent the most confirmation links allowed for now. No link went out, so the runner did not confirm it."],
+      notes: [`It matched a registration, but ${limitNote} The runner did not confirm it.`],
       next: "Nothing was changed. Approve it or ask for more info under Needs you.",
     });
     return {
       kind: "awaiting_email",
       requestId: row.id,
-      message: ownEmail
-        ? "We found your registration and have your request. You've sent a few updates already, so this one went straight to the timing team to review. There is no link to click this time."
-        : RUNNER_GENERIC,
+      message: RUNNER_GENERIC,
     };
   }
 
   if (source === "runner") {
     const token = await signConfirmToken(row.id);
-    const sent = await sendRunnerConfirmation(p.email!, race.name, `${siteUrl()}/results/update/confirm?token=${encodeURIComponent(token)}`, row.id);
+    const sent = await sendRunnerConfirmation(
+      p.email!,
+      race.name,
+      `${siteUrl()}/results/update/confirm?token=${encodeURIComponent(token)}`,
+      row.id,
+      // Only what was typed on the form, so the person can see what they are agreeing to.
+      confirmedRows(changes, moveTo),
+    );
     if (!sent) {
       // The link never left: don't leave it waiting on an email nobody got.
       await db
@@ -467,8 +482,13 @@ async function fileUnverified(
     : { kind: "needs_review", message: "Sent to Michelle to sort out by hand.", requestId: saved?.id };
 }
 
-/** Runner clicked the email link. */
-export async function confirmRunnerRequest(requestId: string): Promise<SubmitOutcome> {
+/**
+ * Runner pressed Confirm. Marks the request confirmed (once) and says whether
+ * it still has to be routed. The routing itself (award check, backup, write)
+ * can take a while, so the caller runs routeRequest() after it has answered
+ * the runner; if that never happens, the cron's routeOrphans() picks it up.
+ */
+export async function claimRunnerConfirm(requestId: string): Promise<{ outcome: SubmitOutcome; route: boolean }> {
   const claimed = await db
     .update(updateRequests)
     .set({ confirmedAt: new Date(), status: "needs_review" })
@@ -476,10 +496,65 @@ export async function confirmRunnerRequest(requestId: string): Promise<SubmitOut
     .returning({ id: updateRequests.id });
   if (!claimed.length) {
     const row = await loadRequest(requestId);
-    if (!row) return { kind: "not_found", message: "This link is no longer valid." };
-    return { kind: "no_change", message: "This request was already confirmed. Thanks!" };
+    if (!row) return { outcome: { kind: "not_found", message: "This link is no longer valid." }, route: false };
+    if (row.status === "rejected" && !row.confirmedAt) {
+      return { outcome: { kind: "no_change", message: "This request was cancelled, so nothing will change." }, route: false };
+    }
+    return { outcome: { kind: "no_change", message: "This request was already confirmed. Thanks!" }, route: false };
   }
-  return routeRequest(requestId);
+  return {
+    outcome: {
+      kind: "approved",
+      message:
+        "Thanks, confirmed. Fixes that don't affect an award show in the results within a few minutes. Anything that could affect an award goes to the timing team to review first.",
+    },
+    route: true,
+  };
+}
+
+/** Runner clicked the email link and confirmed (kept for callers that want the routed outcome). */
+export async function confirmRunnerRequest(requestId: string): Promise<SubmitOutcome> {
+  const { outcome, route } = await claimRunnerConfirm(requestId);
+  return route ? routeRequest(requestId) : outcome;
+}
+
+/**
+ * What the confirm page shows before anything is pressed: the race and what
+ * was asked for, in the words typed on the form. Nothing from the registration.
+ */
+export async function previewRunnerRequest(
+  requestId: string,
+): Promise<{ race: string; asked: Array<[string, string]>; open: boolean } | null> {
+  const row = await loadRequest(requestId);
+  if (!row || row.source !== "runner") return null;
+  const to = (row.before as { to_event_name?: string } | null)?.to_event_name;
+  return { race: row.raceName, asked: confirmedRows(row.requested as RequestedChanges, to), open: row.status === "awaiting_email" };
+}
+
+/** The person on the registration said "this wasn't me". Nothing changes; the timer is told. */
+export async function cancelRunnerRequest(requestId: string): Promise<SubmitOutcome> {
+  const cancelled = await db
+    .update(updateRequests)
+    .set({ status: "rejected", decidedBy: "runner (said it wasn't them)", decidedAt: new Date() })
+    .where(and(eq(updateRequests.id, requestId), eq(updateRequests.status, "awaiting_email")))
+    .returning();
+  const row = cancelled[0];
+  if (!row) return { kind: "no_change", message: "This request was already handled. Nothing more is needed." };
+  const key = (row.lookupKey ?? {}) as StoredLookup;
+  await notifyReviewer({
+    requestId: row.id,
+    kind: "not_me",
+    subject: `Update cancelled by the registered runner: ${row.raceName}`,
+    tone: "info",
+    status: "Cancelled. Nothing was changed.",
+    title: "Runner said it wasn't them",
+    race: row.raceName,
+    asked: changeRows(row.requested as RequestedChanges, (row.before as { to_event_name?: string } | null)?.to_event_name),
+    details: [["They entered", lookupWords(key)], ["Email they typed", key.contact_email ?? ""]],
+    notes: ["The confirmation link went to the email on the registration, and the person who opened it pressed This wasn't me. Someone else may have entered their bib or name."],
+    next: "Nothing needed, unless you see this more than once for the same race.",
+  });
+  return { kind: "no_change", message: "Thanks for telling us. This request is cancelled and nothing will change." };
 }
 
 export function describeChanges(c: RequestedChanges): string {
@@ -576,9 +651,11 @@ export async function routeRequest(requestId: string): Promise<SubmitOutcome> {
   }
 
   let impact: Impact;
+  let crmRace: UpdateRace | null = null;
   try {
+    crmRace = await getCrmRace(row.occurrenceId);
     impact = await checkAwards({
-      race: await getCrmRace(row.occurrenceId),
+      race: crmRace,
       providerRaceId: row.providerRaceId,
       providerEventId: row.providerEventId,
       bib: changes.bib ?? (before.bib || null),
@@ -593,6 +670,30 @@ export async function routeRequest(requestId: string): Promise<SubmitOutcome> {
       award_source: "none",
       categories: [],
     };
+  }
+
+  // A runner changing their own age or gender before they have a posted result: nothing can be
+  // compared yet, so it only goes through by itself when it keeps them in the same award category.
+  if (
+    !impact.affects_awards &&
+    row.source === "runner" &&
+    !impact.finisher &&
+    (changes.age !== undefined || changes.gender !== undefined)
+  ) {
+    const was = (row.before ?? {}) as { age?: number | null; gender?: string | null };
+    const moves = changesAwardCategory(was, changes, crmRace ? scoringForEvent(crmRace, row.providerEventId) : null);
+    if (moves !== false) {
+      impact = {
+        ...impact,
+        affects_awards: true,
+        reasons: [
+          moves
+            ? "They have no posted result yet, and this would put them in a different award category when they finish."
+            : "They have no posted result yet, and this race's award categories couldn't be read from the booking, so it can't be ruled out that this moves them into a different one.",
+          ...impact.reasons,
+        ],
+      };
+    }
   }
 
   // A finish time is never changed without a person looking at the proof.
@@ -710,7 +811,10 @@ export async function tryApply(requestId: string, noteForRunner?: string | null)
     }
     return fullyDone ? "applied" : "waiting";
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const raw = err instanceof Error ? err.message : String(err);
+    // A timeout or dropped connection says nothing about whether RunSignup took the change.
+    const unsure = /timed out|network error|non-JSON|HTTP 5\d\d/i.test(raw);
+    const message = unsure ? `${raw} The change may or may not have gone through: check this person in RunSignup before retrying.` : raw;
     return failed(message, { ok: false, message });
   }
 }
@@ -864,6 +968,81 @@ export async function failStuckApplies(now = new Date()): Promise<number> {
       details: [["Bib", bib || "None on file"]],
       next: "Check this person in RunSignup before retrying. The change may already be there.",
     });
+  }
+  return stuck.length;
+}
+
+/** A request or decision left half-way this long was interrupted (a write is allowed two minutes). */
+const ORPHAN_AFTER_MS = 3 * 60 * 1000;
+
+/**
+ * Cron: a request that was confirmed (or sent by crew) but never routed,
+ * because the server stopped between the two steps. It shows as "needs
+ * review" with no award check and no email to Michelle; route it now.
+ */
+export async function routeOrphans(now = new Date()): Promise<number> {
+  const orphans = await db
+    .select({ id: updateRequests.id })
+    .from(updateRequests)
+    .where(
+      and(
+        eq(updateRequests.status, "needs_review"),
+        isNull(updateRequests.impact),
+        sql`COALESCE(${updateRequests.confirmedAt}, ${updateRequests.createdAt}) < ${new Date(now.getTime() - ORPHAN_AFTER_MS)}`,
+      ),
+    )
+    .orderBy(updateRequests.createdAt)
+    .limit(25);
+  for (const o of orphans) {
+    try {
+      await routeRequest(o.id);
+    } catch (err) {
+      console.error("[results-updates] could not route an interrupted request", err instanceof Error ? err.message : err);
+    }
+  }
+  return orphans.length;
+}
+
+/**
+ * Cron: a decision that was picked up but never finished (the server stopped
+ * mid-way), so it has no result. An approval whose write never started is
+ * carried out now; anything else is reported to Michelle to look at.
+ */
+export async function finishInterruptedActions(now = new Date()): Promise<number> {
+  const stuck = await db
+    .select()
+    .from(updateActions)
+    .where(and(lt(updateActions.processedAt, new Date(now.getTime() - ORPHAN_AFTER_MS)), isNull(updateActions.result)))
+    .orderBy(updateActions.createdAt)
+    .limit(25);
+  for (const action of stuck) {
+    const row = await loadRequest(action.requestId);
+    let result: { ok: boolean; status?: UpdateStatus; error?: string };
+    try {
+      if (row && (action.action === "approve" || action.action === "retry_apply") && row.status === "approved" && !row.applyResult && row.registrationId) {
+        await tryApply(row.id);
+        result = { ok: true, status: (await loadRequest(row.id))?.status as UpdateStatus };
+      } else {
+        result = { ok: false, status: row?.status as UpdateStatus | undefined, error: "This decision was interrupted before it finished." };
+        if (row && row.status !== "applying") {
+          await notifyReviewer({
+            requestId: row.id,
+            kind: "problem",
+            subject: `A results update decision was interrupted: ${row.raceName}`,
+            tone: "problem",
+            status: "Problem: your decision may not have been carried out",
+            title: "Decision was interrupted",
+            race: row.raceName,
+            details: [["Your decision", action.action.replace(/_/g, " ")], ["The request is now", row.status.replace(/_/g, " ")]],
+            next: "Open the review page and check this request. If it still shows its buttons, press the one you meant again.",
+          });
+        }
+      }
+    } catch (err) {
+      console.error("[results-updates] could not finish an interrupted decision", err instanceof Error ? err.message : err);
+      result = { ok: false, error: "This decision was interrupted and could not be finished." };
+    }
+    await db.update(updateActions).set({ result }).where(and(eq(updateActions.id, action.id), isNull(updateActions.result)));
   }
   return stuck.length;
 }

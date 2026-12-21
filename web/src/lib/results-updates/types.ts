@@ -88,6 +88,8 @@ export type Impact = {
   award_source: AwardSource;
   /** The award categories the check used (names only), so the reviewer can see what was detected. */
   categories: string[];
+  /** The person has a posted result (set by the award check; absent on requests that skipped it). */
+  finisher?: boolean;
 };
 
 /** The participant as the registration system has it. Private: reviewer only. */

@@ -438,7 +438,14 @@ export type MatchResult =
  * - The bib finds nobody (not assigned yet) → the name decides. Two people
  *   with the same name are told apart by the email typed.
  */
-export function pickMatch(key: LookupKey, byBib: ParticipantRecord[], byName: ParticipantRecord[], email?: string | null): MatchResult {
+export function pickMatch(
+  key: LookupKey,
+  byBib: ParticipantRecord[],
+  byName: ParticipantRecord[],
+  email?: string | null,
+  /** Runners: a bib by itself is not enough. The first or last name, or the email typed, must also fit the registration. */
+  opts: { requireNameOrEmail?: boolean } = {},
+): MatchResult {
   const said = [key.bib ? `bib ${key.bib}` : "", key.first_name && key.last_name ? `the name ${key.first_name} ${key.last_name}` : ""]
     .filter(Boolean)
     .join(" or ");
@@ -454,6 +461,17 @@ export function pickMatch(key: LookupKey, byBib: ParticipantRecord[], byName: Pa
     if (other && !holderNamed) {
       return { match: null, reason: `Bib ${key.bib} is on file for someone else, and the name ${key.first_name} ${key.last_name} matches a different registration.` };
     }
+    if (opts.requireNameOrEmail) {
+      // Anyone can read a bib number off a results page. Before a confirmation link goes to that
+      // bib's registration, something else typed has to fit it too.
+      const nameFits =
+        (key.first_name ? norm(holder.first_name) === norm(key.first_name) : false) ||
+        (key.last_name ? norm(holder.last_name) === norm(key.last_name) : false);
+      const emailFits = Boolean(email && holder.email && norm(holder.email) === norm(email));
+      if (!nameFits && !emailFits) {
+        return { match: null, reason: `Bib ${key.bib} is on file, but neither the name nor the email that was typed fits that registration, so no confirmation link was sent.` };
+      }
+    }
     return { match: holder, how: "bib" };
   }
   if (byBib.length > 1) return { match: null, reason: `More than one registration has bib ${key.bib}.` };
@@ -463,10 +481,15 @@ export function pickMatch(key: LookupKey, byBib: ParticipantRecord[], byName: Pa
 }
 
 /** Look the person up by bib and by name, then decide. */
-export async function matchParticipant(raceId: string, key: LookupKey, email?: string | null): Promise<MatchResult> {
+export async function matchParticipant(
+  raceId: string,
+  key: LookupKey,
+  email?: string | null,
+  opts: { requireNameOrEmail?: boolean } = {},
+): Promise<MatchResult> {
   const byBib = key.bib ? await findParticipants(raceId, { bib: key.bib }) : [];
   const byName = key.first_name && key.last_name ? await findParticipants(raceId, { first_name: key.first_name, last_name: key.last_name }) : [];
-  return pickMatch(key, byBib, byName, email);
+  return pickMatch(key, byBib, byName, email, opts);
 }
 
 /** "1:02:03.4", "25:31", "25:31.20" → seconds. */
@@ -730,17 +753,30 @@ export async function applyToRunSignup(
     if (changes.bib !== undefined) done.push("bib");
   }
   if (wantsSwitch) {
-    const resp = await call<{ participants?: Array<{ registration_id?: number }> }>(
-      "POST",
-      `/race/${encodeURIComponent(raceId)}/switch-participant-events`,
-      {},
-      {
-        request_format: "json",
-        transfer_bibs: "T",
-        preserve_teams: "F",
-        request: JSON.stringify({ registrations: [{ registration_id: Number(registrationId), new_event_id: Number(changes.event_id) }] }),
-      },
-    );
+    let resp: { participants?: Array<{ registration_id?: number }> };
+    try {
+      resp = await call<{ participants?: Array<{ registration_id?: number }> }>(
+        "POST",
+        `/race/${encodeURIComponent(raceId)}/switch-participant-events`,
+        {},
+        {
+          request_format: "json",
+          transfer_bibs: "T",
+          preserve_teams: "F",
+          request: JSON.stringify({ registrations: [{ registration_id: Number(registrationId), new_event_id: Number(changes.event_id) }] }),
+        },
+      );
+    } catch (err) {
+      // Say plainly which half went through, so a retry or a fix by hand starts from the truth.
+      const why = err instanceof Error ? err.message : String(err);
+      return {
+        ok: false,
+        message: `${done.length ? `Already written to RunSignup: ${done.join(", ")}. ` : ""}The distance move did not go through (${why}). Check this person in RunSignup before retrying. Backup saved first: ${backup.participants_backed_up} participants → ${backup.file}.`,
+        manual: manual.length ? manual : undefined,
+        backup_file: backup.file,
+        participants_backed_up: backup.participants_backed_up,
+      };
+    }
     const newId = resp.participants?.[0]?.registration_id;
     if (newId) regId = String(newId);
     done.push("distance");

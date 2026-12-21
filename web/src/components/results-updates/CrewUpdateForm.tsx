@@ -114,7 +114,11 @@ export function CrewUpdateForm() {
         </div>
         <LookupFields value={lookup} onChange={setLookup} who="crew" />
         <ChangeFields value={changes} onChange={setChanges} events={events} who="crew" />
-        {error ? <p className="text-sm text-danger">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        ) : null}
         {outcome ? <OutcomeBox outcome={outcome} /> : null}
         {outcome && ["not_found", "ambiguous"].includes(outcome.kind) ? (
           <button

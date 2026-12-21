@@ -4,7 +4,7 @@ import { requireCrewRequest } from "@/lib/crew-auth";
 import { sanitizeChanges, sanitizeLookup, submitUpdate } from "@/lib/results-updates/engine";
 import { handleError, jsonError } from "@/lib/results-updates/http";
 import { crewCanUpdate, getOpenRace } from "@/lib/results-updates/races";
-import { allowHit, clientIp } from "@/lib/results-updates/rate-limit";
+import { allowHitShared, clientIp } from "@/lib/results-updates/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -13,7 +13,7 @@ export const maxDuration = 120;
 /** Crew submits a participant fix. Replies with an outcome only, never the participant's details. */
 export async function POST(req: NextRequest) {
   if (!(await requireCrewRequest(req))) return jsonError("Sign in with the crew password first.", 401);
-  if (!allowHit(`crew:${clientIp(req.headers)}`, 40, 10 * 60 * 1000)) return jsonError("Too many requests. Wait a few minutes.", 429);
+  if (!(await allowHitShared(`crew:${clientIp(req.headers)}`, 40, 10 * 60 * 1000))) return jsonError("Too many requests. Wait a few minutes.", 429);
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
   const raceId = String(body.race_id ?? "");
   if (!/^[0-9a-f-]{36}$/.test(raceId)) return jsonError("Pick a race.");

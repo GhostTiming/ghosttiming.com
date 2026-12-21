@@ -21,7 +21,7 @@ import { ManualRequestForm } from "./ManualRequestForm";
 
 type Ev = { event_id: string; name: string };
 
-export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChangeRace?: () => void }) {
+export function RunnerUpdateForm({ code }: { code: string }) {
   const [race, setRace] = useState<{ name: string; events: Ev[] } | null>(null);
   const [loadError, setLoadError] = useState("");
   const [lookup, setLookup] = useState(emptyLookup);
@@ -82,18 +82,7 @@ export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChang
   return (
     <BrandShell
       title="Questions about your results?"
-      subtitle={
-        race || onChangeRace ? (
-          <>
-            {race ? <p>{race.name}</p> : null}
-            {onChangeRace && !outcome ? (
-              <button type="button" onClick={onChangeRace} className="mt-1 text-sm text-white/90 underline">
-                Not your race? Pick another
-              </button>
-            ) : null}
-          </>
-        ) : undefined
-      }
+      subtitle={race ? <p>{race.name}</p> : undefined}
     >
       {loadError || sendFailed ? (
         <ManualRequestForm
@@ -109,6 +98,11 @@ export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChang
               .join("; "),
           }}
         />
+      ) : null}
+      {!race && !loadError && !sendFailed ? (
+        <p role="status" className="rounded-xl border border-border bg-card p-4 text-sm text-muted shadow-sm">
+          Loading your race…
+        </p>
       ) : null}
       {race && outcome ? (
         <OutcomeBox outcome={outcome} />
@@ -143,10 +137,20 @@ export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChang
             value={website}
             onChange={(e) => setWebsite(e.target.value)}
           />
-          {error ? <p className="text-sm text-danger">{error}</p> : null}
+          {error ? (
+            <p role="alert" className="text-sm text-danger">
+              {error}
+            </p>
+          ) : null}
+          {!busy && !canSend(lookup, changes) ? (
+            <p id="send-hint" className="text-sm text-muted">
+              To send, add your name and at least one thing to fix under &ldquo;What needs fixing?&rdquo;.
+            </p>
+          ) : null}
           <button
             type="submit"
             disabled={busy || !canSend(lookup, changes)}
+            aria-describedby={!busy && !canSend(lookup, changes) ? "send-hint" : undefined}
             className={primaryButtonClass}
           >
             {busy ? "Sending…" : "Send"}

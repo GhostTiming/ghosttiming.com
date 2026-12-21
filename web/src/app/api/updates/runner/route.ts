@@ -4,7 +4,7 @@ import { readAttachment, saveAttachment } from "@/lib/results-updates/attachment
 import { sanitizeChanges, sanitizeEmail, sanitizeLookup, sanitizeProofUrl, submitUpdate } from "@/lib/results-updates/engine";
 import { handleError, jsonError } from "@/lib/results-updates/http";
 import { openRacesForRunSignupId, runnerCanUpdate } from "@/lib/results-updates/races";
-import { allowHit, clientIp } from "@/lib/results-updates/rate-limit";
+import { allowHitShared, clientIp } from "@/lib/results-updates/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -17,8 +17,10 @@ export const maxDuration = 120;
  * `code` is the RunSignup race id; the race must be booked in the CRM.
  */
 export async function POST(req: NextRequest) {
-  // Generous on purpose: a whole finish line can share one wifi address, and nobody's update should be refused.
-  if (!allowHit(`runner:${clientIp(req.headers)}`, 120, 60 * 60 * 1000)) {
+  // Generous on purpose: a whole finish line can share one wifi or phone-network address, and nobody's update should be refused.
+  // Counted across every copy of the site.
+  const ip = clientIp(req.headers);
+  if (!(await allowHitShared(`runner:${ip}`, 300, 60 * 60 * 1000))) {
     return jsonError("Too many requests from here. Try again in an hour.", 429);
   }
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -34,6 +36,8 @@ export async function POST(req: NextRequest) {
   if (!changes) return jsonError("Tell us what needs fixing (age must be a number).");
   const attachment = readAttachment(body.attachment);
   if (attachment === "invalid") return jsonError("That picture couldn't be read. Attach a JPG or PNG, or leave it off and send.");
+  // Pictures are the one large thing a stranger can store here: 20 an hour from one address is plenty for a finish line.
+  const keepPicture = attachment ? await allowHitShared(`runner-picture:${ip}`, 20, 60 * 60 * 1000) : false;
   try {
     const races = (await openRacesForRunSignupId(code)).filter((r) => runnerCanUpdate(r));
     if (!races.length) return jsonError("This race isn't taking updates online.", 404);
@@ -45,10 +49,10 @@ export async function POST(req: NextRequest) {
       contactEmail,
       note: typeof body.note === "string" ? body.note : undefined,
       proofUrl: sanitizeProofUrl(body.proof_url),
-      hasAttachment: Boolean(attachment),
+      hasAttachment: Boolean(attachment && keepPicture),
     });
     const { requestId, ...shown } = outcome;
-    if (attachment && requestId) await saveAttachment(requestId, attachment);
+    if (attachment && keepPicture && requestId) await saveAttachment(requestId, attachment);
     return NextResponse.json({ ok: true, outcome: shown });
   } catch (err) {
     return handleError(err);

@@ -80,13 +80,29 @@ describe("finish time and proof", () => {
 });
 
 describe("the confirmation link email and the timer's emails", () => {
-  it("the confirmation email is branded, has the button, and names only the race", async () => {
+  it("the confirmation email is branded, has the button, and shows exactly what was asked for", async () => {
     const { confirmationEmail } = await import("./notify");
-    const { html, text } = renderRunnerEmail(confirmationEmail("Mount Dora Half", "https://ghosttiming.com/results/update/confirm?token=abc"));
-    expect(html).toContain("Yes, confirm my update");
+    const { confirmedRows } = await import("./outcome-email");
+    const asked = confirmedRows({ first_name: "Jon", last_name: "Smyth", age: 41 });
+    const { html, text } = renderRunnerEmail(confirmationEmail("Mount Dora Half", "https://ghosttiming.com/results/update/confirm?token=abc", asked));
+    expect(html).toContain("Review and confirm");
     expect(html).toContain("confirm?token=abc");
     expect(html).toContain("Mount Dora Half");
-    expect(text).toContain("Yes, confirm my update: https://ghosttiming.com/results/update/confirm?token=abc");
+    // The person sees what they are agreeing to, in the words that were typed.
+    expect(html).toContain("Jon Smyth");
+    expect(text).toContain("Name: Jon Smyth");
+    expect(text).toContain("Age: 41");
+    expect(text).toContain("Review and confirm: https://ghosttiming.com/results/update/confirm?token=abc");
+    // It went to the registration's address, so it must not claim they typed this address.
+    expect(html).not.toContain("was sent with this email address");
+    expect(html).toContain("your bib number or name was entered");
+  });
+
+  it("a confirmation email with nothing to list still reads properly", async () => {
+    const { confirmationEmail } = await import("./notify");
+    const { html } = renderRunnerEmail(confirmationEmail("Race", "https://x/confirm?token=t"));
+    expect(html).toContain("Someone asked to update your race details.");
+    expect(html).not.toContain("What was asked");
   });
 
   it("the timer's email leads with the status and lists the change as label and value", async () => {

@@ -1,11 +1,11 @@
 import { and, asc, eq, inArray, isNull, lte, or } from "drizzle-orm";
 import { db } from "@/db";
 import { updateRequests } from "@/db/schema";
-import { changeRows } from "./engine";
+import { changeRows, updateLabel } from "./engine";
 import { notifyReviewer } from "./notify";
 import { getPostedResultsFor } from "./runsignup";
 
-const label = (r: { source: string }) => (r.source === "crew" ? "Crew update" : "Verified update");
+const label = (r: { source: string; registrationId: string | null; confirmedAt?: Date | null }) => updateLabel(r);
 import type { RequestedChanges, ResultRow } from "./types";
 
 /**
@@ -40,14 +40,41 @@ export function nextCheckAfter(appliedAt: Date, now: Date, alerted: boolean): Da
   return new Date(now.getTime() + Math.min(MAX_RECHECK_MS, Math.max(10 * 60_000, elapsed)));
 }
 
-type Before = { bib?: string; first_name?: string; last_name?: string; event_name?: string | null };
+type Before = { bib?: string; first_name?: string; last_name?: string; event_name?: string | null; event_id?: string };
+
+/**
+ * A bib or distance change moves the person's row: they are looked for under
+ * the new bib, in the new distance. Until scoring catches up they are not
+ * there yet, which is different from "not in the results at all". So for
+ * these changes, a missing row is not final until the alert time has passed,
+ * and then the old bib and old distance are checked: still there means the
+ * posted results never picked the change up.
+ */
+export function movesRow(changes: RequestedChanges): boolean {
+  return changes.bib !== undefined || changes.event_id !== undefined;
+}
+
+/** What to do when the person's row was not found where the change should have put it. */
+export function missingRowVerdict(input: { moves: boolean; ageMs: number; stillInOldPlace: boolean | null }): "wait" | "stale" | "not_in_results" {
+  if (!input.moves) return "not_in_results";
+  if (input.ageMs < ALERT_AFTER_MS) return "wait";
+  return input.stillInOldPlace ? "stale" : "not_in_results";
+}
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** null = person not in these results; otherwise the fields that don't match yet. */
-export function missingFields(changes: RequestedChanges, row: ResultRow | undefined): string[] | null {
+export function missingFields(
+  changes: RequestedChanges,
+  row: ResultRow | undefined,
+  /** The person's name, for a bib change: the result under the new bib has to be theirs. */
+  person?: { first: string; last: string },
+): string[] | null {
   if (!row) return null;
   const missing: string[] = [];
+  if (changes.bib !== undefined && person?.first && person.last && !(same(person.first, row.first_name) && same(person.last, row.last_name))) {
+    missing.push("bib (the result under that bib still shows someone else's name)");
+  }
   if (changes.first_name !== undefined && !same(changes.first_name, row.first_name)) missing.push("first name");
   if (changes.last_name !== undefined && !same(changes.last_name, row.last_name)) missing.push("last name");
   if (changes.age !== undefined && row.age !== changes.age) missing.push("age");
@@ -113,11 +140,36 @@ export async function verifyAppliedChanges(
 
     let missing: string[] | null;
     try {
-      missing = missingFields(changes, await results(r.providerRaceId, eventId, bib, name));
+      missing = missingFields(changes, await results(r.providerRaceId, eventId, bib, name), name);
     } catch (err) {
       console.error("[results-updates] verify read failed", err instanceof Error ? err.message : err);
       await save({ verifyNextAt: new Date(now.getTime() + 5 * 60_000) });
       continue;
+    }
+
+    // Not where the change should have put them: for a bib or distance change, keep looking for
+    // five minutes, then see whether the old row is still posted.
+    let stale = false;
+    if (!missing && movesRow(changes)) {
+      let stillInOldPlace: boolean | null = null;
+      if (age >= ALERT_AFTER_MS) {
+        const oldEvent = before.event_id ?? r.providerEventId;
+        const oldBib = before.bib ?? "";
+        const oldName = { first: before.first_name ?? "", last: before.last_name ?? "" };
+        try {
+          stillInOldPlace = oldEvent && (oldBib || (oldName.first && oldName.last)) ? Boolean(await results(r.providerRaceId, oldEvent, oldBib, oldName)) : false;
+        } catch (err) {
+          console.error("[results-updates] verify read failed", err instanceof Error ? err.message : err);
+          await save({ verifyNextAt: new Date(now.getTime() + 5 * 60_000) });
+          continue;
+        }
+      }
+      const verdict = missingRowVerdict({ moves: true, ageMs: age, stillInOldPlace });
+      if (verdict === "wait") {
+        await save({ verifyNextAt: new Date(now.getTime() + 60_000) });
+        continue;
+      }
+      stale = verdict === "stale";
     }
 
     const fullName = [before.first_name, before.last_name].filter(Boolean).join(" ");
@@ -144,6 +196,28 @@ export async function verifyAppliedChanges(
         details: [["Who", who], ["How", requestedBy]],
         next: "Nothing needed.",
       });
+    } else if (!missing && stale) {
+      // The change is in RunSignup, but the posted results still show the person under their old bib or distance.
+      const what = [changes.bib !== undefined ? "bib" : "", changes.event_id !== undefined ? "distance" : ""].filter(Boolean).join(" and ");
+      if (r.verifyStatus === "waiting") {
+        alerted += 1;
+        await save({ verifyStatus: "alerted", verifyNextAt: nextCheckAfter(appliedAt, now, true) });
+        await notifyReviewer({
+          requestId: r.id,
+          kind: "problem",
+          subject: `Results not updated yet: ${r.raceName}`,
+          tone: "problem",
+          status: "Heads up: the posted results haven't caught up",
+          title: "Results not updated yet",
+          race: r.raceName,
+          asked: changeRows(changes, toEvent),
+          details: [["Who", who]],
+          notes: [`This was saved to RunSignup ${Math.round(age / 60000)} minutes ago, but the posted results still show this person under their old ${what}.`],
+          next: "RaceDay Scoring may not be running for this race. Re-sync and repost when you can.",
+        });
+      } else {
+        await save({ verifyNextAt: nextCheckAfter(appliedAt, now, true) });
+      }
     } else if (!missing) {
       // Not in the posted results (before the race, hasn't finished, or no
       // bib). There is nothing to watch for, so confirm the write once and stop.
@@ -174,7 +248,7 @@ export async function verifyAppliedChanges(
         race: r.raceName,
         asked: changeRows(changes, toEvent),
         details: [["Who", who]],
-        notes: [`This was saved to RunSignup ${Math.round(age / 60000)} minutes ago, but the posted results still show the old ${missing.join(", ")}.`],
+        notes: [`This was saved to RunSignup ${Math.round(age / 60000)} minutes ago, but the posted results have not caught up on: ${missing.join(", ")}.`],
         next: "RaceDay Scoring may not be running for this race. Re-sync and repost when you can.",
       });
     } else {
