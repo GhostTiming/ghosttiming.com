@@ -28,3 +28,17 @@ describe("nextCheckAfter", () => {
     expect(gap(at(60 * 24), true)).toBe(360);
   });
 });
+
+describe("findResultRow", () => {
+  const rows: ResultRow[] = [row, { ...row, bib: "", first_name: "Bo", last_name: "Kim" }, { ...row, bib: "9", first_name: "Sam", last_name: "Roe" }, { ...row, bib: "10", first_name: "Sam", last_name: "Roe" }];
+  it("finds by bib", async () => {
+    const { findResultRow } = await import("./verify");
+    expect(findResultRow(rows, "5", { first: "", last: "" })?.first_name).toBe("Ann");
+  });
+  it("falls back to name when there is no bib, only on a single match", async () => {
+    const { findResultRow } = await import("./verify");
+    expect(findResultRow(rows, "", { first: "bo", last: "KIM" })?.last_name).toBe("Kim");
+    expect(findResultRow(rows, "", { first: "Sam", last: "Roe" })).toBeUndefined();
+    expect(findResultRow(rows, "", { first: "", last: "Kim" })).toBeUndefined();
+  });
+});

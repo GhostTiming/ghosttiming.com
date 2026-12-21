@@ -85,8 +85,11 @@ Flow:
 RunSignup calls share the account-wide limit of two at once through
 `pipeline.rsu_api_request_slots`, like the race-day connector.
 
-Pages: `/crew/updates` (crew password), `/results/update/<RunSignup race id>` (public,
-open from race day for booked races). Tables: `update_requests`, `update_actions`,
+Pages: `/crew/updates` (crew password), `/results/update` (public, one link for every
+race: the race comes from `?race=<RunSignup race id>` or from the results page the runner
+came from, otherwise they pick from the races taking updates; open from race day).
+Every applied change ends in one email: "showing in results", "not showing after 5
+minutes", or "updated in RunSignup" when the person isn't in the posted results. Tables: `update_requests`, `update_actions`,
 `update_race_settings` (`drizzle/0003_results_updates_crm.sql`).
 
 Race Roster races show in the CRM list as not supported: its API does not allow
@@ -95,7 +98,7 @@ participant edits.
 Tests: `npm test` (award inference, result parsing, the write path with a fake RunSignup).
 
 Built so later pieces can slot in without changing the engine: a "questions about your
-results" button on getrunvibes.com links to `/results/update/<RunSignup race id>`; a crew
+results" button on getrunvibes.com links to `/results/update` (add `?race=<RunSignup race id>` to be exact); a crew
 console, request feed or volunteer logins would call `submitUpdate()` with their own `source`.
 
 ## Prerequisites

@@ -91,6 +91,7 @@ export const verifyLabels: Record<string, string> = {
   waiting: "Not showing in results yet",
   alerted: "Still not showing in results (you were emailed)",
   reflected: "Showing in results",
+  not_in_results: "Updated in RunSignup (not in the posted results, so nothing to check there)",
   gave_up: "Never appeared in posted results",
 };
 
@@ -268,9 +269,13 @@ export function raceUpdateState(race: Pick<UpdateRaceRow, "provider" | "provider
   return { open: true, label: "Taking updates" };
 }
 
-/** The public page runners use for this race (opens on race day). */
-export function runnerUpdateUrl(providerRaceId: string): string {
-  return `${siteOrigin()}/results/update/${encodeURIComponent(providerRaceId)}`;
+/**
+ * The one public link runners use, the same for every race. The page works
+ * out the race from the results page it was tapped on, or shows the short
+ * list of races taking updates.
+ */
+export function runnerUpdateUrl(): string {
+  return `${siteOrigin()}/results/update`;
 }
 
 export function crewUpdateUrl(): string {
