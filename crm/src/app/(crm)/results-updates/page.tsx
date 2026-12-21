@@ -102,7 +102,7 @@ function DecisionButton({
 function AskBoxes() {
   return (
     <fieldset className="mt-3">
-      <legend className="text-xs text-slate-500">Need more from the runner? Tick what to ask for, then press Ask for more info.</legend>
+      <legend className="text-xs text-slate-500">Need more from the runner? Tick what to suggest (or nothing), then press Ask for more info. The email offers these as options, never as requirements.</legend>
       <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
         {INFO_ASK_OPTIONS.map((option) => (
           <label key={option.key} className="flex items-center gap-1.5 text-sm text-slate-800">

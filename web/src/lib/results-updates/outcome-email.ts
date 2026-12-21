@@ -11,7 +11,7 @@ import type { RequestedChanges, StoredLookup } from "./types";
 
 /** Things Michelle can ask a runner for with one tick. */
 export const INFO_ASKS: Record<string, string> = {
-  app_screenshot: "A screenshot of your time from your watch or running app",
+  app_screenshot: "A screenshot or photo of your time on your watch or running app",
   workout_link: "A link to your public workout (Strava, Garmin Connect or similar)",
   finish_photo: "A photo of you crossing the finish line",
   bib_photo: "A photo of your bib showing the number",
@@ -73,18 +73,20 @@ export function declinedEmail(row: Row, note?: string | null): RunnerEmail {
   };
 }
 
+/** Always offered, so nobody without a photo or a watch feels stuck. */
+export const EXPLAIN_INSTEAD = "Or just tell us in your own words, like about when you started and when you finished";
+
 export function moreInfoEmail(row: Row, asks: string[], note?: string | null): RunnerEmail {
   return {
-    subject: `More information needed for your results update: ${row.raceName}`,
-    heading: "We need a little more information",
+    subject: `A little help with your results update: ${row.raceName}`,
+    heading: "Help us get this right",
     intro: [
-      asks.length
-        ? `Thanks for your results update for ${row.raceName}. Before we can make it, please send us:`
-        : `Thanks for your results update for ${row.raceName}. Before we can make it, we need a little more from you.`,
+      `Thanks for your results update for ${row.raceName}. We want to get it right for you.`,
+      "Any one of these helps. You don't need all of them, and if you don't have a photo or a link, that's completely fine:",
     ],
-    bullets: asks,
+    bullets: [...(asks.length ? asks : [INFO_ASKS.app_screenshot, INFO_ASKS.workout_link]), EXPLAIN_INSTEAD],
     note,
-    outro: ["Just reply to this email and attach it. Nothing has been changed yet."],
+    outro: ["Just reply to this email with whichever is easiest. Nothing has been changed yet."],
   };
 }
 

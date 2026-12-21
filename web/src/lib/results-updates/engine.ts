@@ -699,7 +699,6 @@ export async function decide(
     if (!["needs_review", "awaiting_email", "approved", "apply_failed"].includes(row.status)) return already;
     if (!runnerContact(row)) return { ok: false, error: "There is no email address for this person, so there is nobody to ask." };
     const asks = (opts.asks ?? []).filter((k) => Object.prototype.hasOwnProperty.call(INFO_ASKS, k));
-    if (!asks.length && !typed) return { ok: false, error: "Tick what you need from them, or type it in the note." };
     const sent = await emailRunnerMoreInfo(row, asks, typed || null);
     if (!sent) return { ok: false, error: "The email could not be sent. Nothing was changed." };
     const asked = [...asks.map((k) => INFO_ASKS[k]), typed].filter(Boolean).join("; ");

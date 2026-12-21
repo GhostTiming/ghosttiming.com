@@ -252,7 +252,8 @@ export function ProofFields({
     <fieldset className="space-y-3">
       <legend className="text-base font-semibold">Anything to back it up? (optional)</legend>
       <p className="text-xs text-muted">
-        A screenshot of your time from your watch or running app, or a photo at the finish, helps us fix it faster.
+        Not required. A screenshot or photo of your watch or running app, a link to your workout, or a few words under
+        Something else about when you started and finished all help. Send whatever you have.
       </p>
       <Field label="Photo or screenshot">
         <input

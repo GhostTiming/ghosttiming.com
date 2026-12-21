@@ -43,6 +43,8 @@ describe("emails to the runner", () => {
   it("asks for more information with the ticked items and her note", () => {
     const { text } = renderRunnerEmail(moreInfoEmail(row, ["A screenshot of your time from your watch or running app"], "Which wave did you start in?"));
     expect(text).toContain("- A screenshot of your time");
+    expect(text).toContain("You don't need all of them");
+    expect(text).toContain("- Or just tell us in your own words");
     expect(text).toContain("Which wave did you start in?");
     expect(text).toContain("Nothing has been changed yet");
   });
