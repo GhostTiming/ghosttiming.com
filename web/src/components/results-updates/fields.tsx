@@ -56,7 +56,7 @@ export function LookupFields({
 }) {
   return (
     <fieldset className="space-y-3">
-      <legend className="text-base font-medium">{who === "crew" ? "Who is it?" : "Find your registration"}</legend>
+      <legend className="text-base font-semibold">{who === "crew" ? "Who is it?" : "Find your registration"}</legend>
       <div className="flex gap-2">
         {(["bib", "name"] as const).map((m) => (
           <button
@@ -104,7 +104,7 @@ export function ChangeFields({
 }) {
   return (
     <fieldset className="space-y-3">
-      <legend className="text-base font-medium">What should it be?</legend>
+      <legend className="text-base font-semibold">What should it be?</legend>
       <p className="text-xs text-muted">Only fill in what needs to change. Leave the rest blank.</p>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Correct first name">
@@ -163,8 +163,8 @@ export function OutcomeBox({ outcome }: { outcome: Outcome }) {
   const review = outcome.kind === "needs_review";
   return (
     <div
-      className={`rounded-md border p-3 text-sm ${
-        good ? "border-emerald-600 bg-emerald-950/40" : review ? "border-amber-500 bg-amber-950/40" : "border-border bg-card"
+      className={`rounded-xl border p-3 text-sm ${
+        good ? "border-ok-border bg-ok-bg" : review ? "border-warn-border bg-warn-bg" : "border-border bg-card"
       }`}
     >
       {outcome.message}

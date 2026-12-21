@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { detectRace } from "@/lib/results-updates/referrer";
+import { BrandShell } from "./BrandShell";
 import { RunnerUpdateForm } from "./RunnerUpdateForm";
 
 export type RunnerRaceChoice = { code: string; name: string; day: string };
@@ -38,15 +39,12 @@ export function RunnerUpdateStart({ choices, detected }: { choices: RunnerRaceCh
   }
 
   return (
-    <div className="mx-auto max-w-xl px-4 py-8">
-      <p className="text-xs uppercase tracking-[0.18em] text-muted">Ghost Timing</p>
-      <h1 className="mt-1 text-2xl font-semibold">Questions about your results?</h1>
+    <BrandShell title="Questions about your results?" subtitle={choices.length ? "Which race did you run?" : undefined}>
       {choices.length === 0 ? (
-        <p className="mt-4 text-sm text-muted">No races are taking updates online right now. Please contact your race director.</p>
+        <p className="text-sm text-muted">No races are taking updates online right now. Please contact your race director.</p>
       ) : (
         <>
-          <p className="mt-2 text-sm text-muted">Which race did you run?</p>
-          <ul className="mt-4 space-y-2">
+          <ul className="space-y-2">
             {choices.map((race) => (
               <li key={race.code}>
                 <button
@@ -55,9 +53,9 @@ export function RunnerUpdateStart({ choices, detected }: { choices: RunnerRaceCh
                     setPicked(true);
                     setCode(race.code);
                   }}
-                  className="flex min-h-14 w-full flex-col items-start rounded-xl border border-border bg-card px-4 py-3 text-left hover:border-accent"
+                  className="flex min-h-14 w-full flex-col items-start rounded-xl border border-border bg-card px-4 py-3 text-left shadow-sm hover:border-accent"
                 >
-                  <span className="text-base font-medium">{race.name}</span>
+                  <span className="text-base font-semibold">{race.name}</span>
                   {race.day ? <span className="text-sm text-muted">{race.day}</span> : null}
                 </button>
               </li>
@@ -65,6 +63,6 @@ export function RunnerUpdateStart({ choices, detected }: { choices: RunnerRaceCh
           </ul>
         </>
       )}
-    </div>
+    </BrandShell>
   );
 }

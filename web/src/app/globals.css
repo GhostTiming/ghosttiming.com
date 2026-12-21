@@ -9,6 +9,13 @@
   --card: #141821;
   --border: #2a3140;
   --accent: #3b82f6;
+  --cta: var(--accent);
+  --cta-text: #ffffff;
+  --danger: #f87171;
+  --ok-bg: rgba(2, 44, 34, 0.4);
+  --ok-border: #059669;
+  --warn-bg: rgba(69, 26, 3, 0.4);
+  --warn-border: #f59e0b;
 }
 
 body {
