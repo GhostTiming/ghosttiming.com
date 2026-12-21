@@ -3,13 +3,12 @@
 import { FormEvent, useEffect, useState } from "react";
 import {
   ChangeFields,
-  Field,
   LookupFields,
   OutcomeBox,
   changesPayload,
   emptyChanges,
   emptyLookup,
-  inputClass,
+  hasChanges,
   lookupPayload,
   type Outcome,
 } from "./fields";
@@ -22,7 +21,6 @@ export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChang
   const [loadError, setLoadError] = useState("");
   const [lookup, setLookup] = useState(emptyLookup);
   const [changes, setChanges] = useState(emptyChanges);
-  const [note, setNote] = useState("");
   const [website, setWebsite] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -46,7 +44,7 @@ export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChang
       const res = await fetch("/api/updates/runner", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, lookup: lookupPayload(lookup), changes: changesPayload(changes), note, website }),
+        body: JSON.stringify({ code, lookup: lookupPayload(lookup), changes: changesPayload(changes), website }),
       });
       const body = (await res.json().catch(() => ({}))) as { outcome?: Outcome; error?: string };
       if (!res.ok || !body.outcome) throw new Error(body.error || "Could not send.");
@@ -81,14 +79,11 @@ export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChang
       {race && !outcome ? (
         <form onSubmit={(e) => void onSubmit(e)} className="space-y-5 rounded-xl border border-border bg-card p-4 shadow-sm">
           <p className="text-sm text-muted">
-            Registered with the wrong age, name, gender or distance? Tell us what it should be. We&apos;ll email a
-            confirmation link to the address on your registration, and nothing changes until you click it.
+            Wrong age, name or gender in the results? Tell us what it should be. We&apos;ll email a confirmation link
+            to the address on your registration, and nothing changes until you click it.
           </p>
           <LookupFields value={lookup} onChange={setLookup} who="runner" />
-          <ChangeFields value={changes} onChange={setChanges} events={race.events} />
-          <Field label="Anything else we should know? (optional)">
-            <input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
-          </Field>
+          <ChangeFields value={changes} onChange={setChanges} events={race.events} who="runner" />
           <input
             type="text"
             tabIndex={-1}
@@ -101,7 +96,7 @@ export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChang
           {error ? <p className="text-sm text-danger">{error}</p> : null}
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || !hasChanges(changes)}
             className={primaryButtonClass}
           >
             {busy ? "Sending…" : "Send"}

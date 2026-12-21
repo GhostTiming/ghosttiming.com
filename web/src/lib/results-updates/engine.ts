@@ -8,8 +8,8 @@ import { getRace as getCrmRace, scoringForEvent, type UpdateRace } from "./races
 import {
   applyToRunSignup,
   findParticipants,
-  getPostedResults,
-  getRace as getRunSignupRace,
+  getDistanceChoices,
+  getPostedResultsFor,
   pickResultSet,
   runsignupWriteEnabled,
 } from "./runsignup";
@@ -77,6 +77,8 @@ export function sanitizeChanges(raw: unknown): RequestedChanges | null {
   }
   const division = oneLine(r.division, 60);
   if (division) out.division = division;
+  const other = oneLine(r.other, 1000);
+  if (other) out.other = other;
   return Object.keys(out).length ? out : null;
 }
 
@@ -104,8 +106,9 @@ export function onlyRealChanges(changes: RequestedChanges, p: ParticipantRecord)
 }
 
 /** The registration's current values for the fields being changed (reviewer only; no email, no date of birth). */
-function snapshotBefore(p: ParticipantRecord) {
+function snapshotBefore(p: ParticipantRecord, moveTo?: string) {
   return {
+    ...(moveTo ? { to_event_name: moveTo } : {}),
     bib: p.bib,
     first_name: p.first_name,
     last_name: p.last_name,
@@ -168,15 +171,20 @@ export async function submitUpdate(input: {
   // Two bookings can share one RunSignup race (Saturday 5K, Sunday half): file it under the one with this distance.
   const race = input.races.find((r) => r.distances.some((d) => d.providerEventId === p.event_id)) ?? first;
 
-  if (input.changes.event_id !== undefined) {
-    const { events } = await getRunSignupRace(providerRaceId);
-    if (!events.some((e) => e.event_id === input.changes.event_id)) {
+  const asked: RequestedChanges = { ...input.changes };
+  let moveTo: string | undefined;
+  if (asked.event_id !== undefined) {
+    const choice = (await getDistanceChoices(providerRaceId)).find((c) => c.event_id === asked.event_id);
+    if (!choice) {
       return source === "runner"
         ? { kind: "awaiting_email", message: RUNNER_GENERIC }
-        : { kind: "not_found", message: "That distance isn't part of this race." };
+        : { kind: "not_found", message: "Those results aren't part of this race." };
     }
+    // Already counted in those results (e.g. a "no swag" sign-up picking 5K): nothing to move.
+    if (choice.event_ids.includes(p.event_id)) delete asked.event_id;
+    else moveTo = choice.name;
   }
-  const changes = onlyRealChanges(input.changes, p);
+  const changes = onlyRealChanges(asked, p);
   if (!Object.keys(changes).length) {
     return source === "runner"
       ? { kind: "awaiting_email", message: RUNNER_GENERIC }
@@ -200,7 +208,7 @@ export async function submitUpdate(input: {
       registrationId: p.registration_id,
       providerEventId: p.event_id,
       requested: changes,
-      before: snapshotBefore(p),
+      before: snapshotBefore(p, moveTo),
       note: input.note ? oneLine(input.note, 500) || null : null,
       status: source === "runner" ? "awaiting_email" : "needs_review",
     })
@@ -238,6 +246,7 @@ export function describeChanges(c: RequestedChanges): string {
   if (c.gender !== undefined) parts.push(`gender → ${c.gender}`);
   if (c.event_id !== undefined) parts.push("distance change");
   if (c.division !== undefined) parts.push(`division → ${c.division}`);
+  if (c.other !== undefined) parts.push(`something else: "${c.other}"`);
   return parts.join(", ");
 }
 
@@ -259,7 +268,7 @@ export async function checkAwards(input: {
   let source: AwardSource = "none";
   let posted = false;
   if ((changes.age !== undefined || changes.gender !== undefined) && input.providerEventId) {
-    const sets = await getPostedResults(input.providerRaceId, input.providerEventId);
+    const sets = await getPostedResultsFor(input.providerRaceId, input.providerEventId);
     const set = pickResultSet(sets, input.bib);
     if (set) {
       posted = true;
@@ -285,6 +294,32 @@ export async function routeRequest(requestId: string): Promise<SubmitOutcome> {
   if (row.status !== "needs_review") return { kind: "no_change", message: "This request was already handled." };
   const changes = row.requested as RequestedChanges;
   const before = (row.before ?? {}) as { bib?: string };
+
+  // Only a typed "something else": there is nothing to check or write, so it goes straight to the do-by-hand list.
+  if (Object.keys(changes).every((k) => k === "other")) {
+    const impact: Impact = {
+      affects_awards: false,
+      reasons: ["Typed in their own words: read it and handle it by hand."],
+      results_posted: false,
+      award_source: "none",
+      categories: [],
+    };
+    const moved = await db
+      .update(updateRequests)
+      .set({ impact, status: "approved", decidedBy: "auto", decidedAt: new Date() })
+      .where(and(eq(updateRequests.id, row.id), eq(updateRequests.status, "needs_review")))
+      .returning({ id: updateRequests.id });
+    if (!moved.length) return { kind: "no_change", message: "This request was already handled." };
+    await notifyReviewer(`Results update to do by hand: ${row.raceName}`, [
+      `${row.source === "crew" ? `Crew${row.submittedBy ? ` (${row.submittedBy})` : ""}` : "Runner (email confirmed)"} wrote: "${changes.other ?? ""}"`,
+      `Bib ${before.bib || "?"}`,
+      "It is on the To do by hand list on the review page.",
+    ]);
+    return {
+      kind: "needs_review",
+      message: row.source === "crew" ? "Sent to Michelle to handle by hand." : "Thanks, confirmed. The timing team will take a look.",
+    };
+  }
 
   let impact: Impact;
   try {
@@ -422,9 +457,12 @@ export async function decide(
     if (!moved.length) return already;
     if (action === "approve") await tryApply(row.id);
   } else if (action === "mark_applied") {
+    // Only fields that appear in posted results can be looked for afterwards.
+    const done = (row.finalChanges ?? row.requested) as RequestedChanges;
+    const checkable = Object.keys(done).some((k) => k !== "other" && k !== "division");
     const moved = await db
       .update(updateRequests)
-      .set({ status: "applied", appliedAt: now, reviewerNote: note, verifyStatus: "waiting", verifyNextAt: now })
+      .set({ status: "applied", appliedAt: now, reviewerNote: note, verifyStatus: checkable ? "waiting" : null, verifyNextAt: checkable ? now : null })
       .where(and(eq(updateRequests.id, row.id), inArray(updateRequests.status, ["approved", "apply_failed"])))
       .returning({ id: updateRequests.id });
     if (!moved.length) return { ok: false, error: "Only approved requests can be marked done." };

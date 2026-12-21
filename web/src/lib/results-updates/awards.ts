@@ -294,7 +294,7 @@ function ordinal(n: number): string {
 /**
  * Decide whether a change needs Michelle.
  *
- * - Distance or division: always.
+ * - Distance, division or a typed "something else": always.
  * - Name only: never.
  * - Age or gender: only when the person is a finisher and the change would
  *   take them out of a place that wins an award, or put them into one.
@@ -319,6 +319,7 @@ export function assessImpact(input: {
 
   if (changes.event_id !== undefined) reasons.push("Changing distance moves them into a different race.");
   if (changes.division !== undefined) reasons.push("Division changes are always reviewed.");
+  if (changes.other !== undefined) reasons.push("Typed in their own words, so it needs a person to read it.");
   if (changes.age === undefined && changes.gender === undefined) return impact(reasons.length > 0);
 
   const me = input.bib ? rows.find((r) => r.bib === input.bib) : undefined;

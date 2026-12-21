@@ -11,11 +11,11 @@ export type ChangeState = {
   age: string;
   gender: "" | "M" | "F" | "X";
   event_id: string;
-  division: string;
+  other: string;
 };
 
 export const emptyLookup: LookupState = { mode: "bib", bib: "", first_name: "", last_name: "" };
-export const emptyChanges: ChangeState = { first_name: "", last_name: "", age: "", gender: "", event_id: "", division: "" };
+export const emptyChanges: ChangeState = { first_name: "", last_name: "", age: "", gender: "", event_id: "", other: "" };
 
 export function lookupPayload(l: LookupState) {
   return l.mode === "bib" ? { bib: l.bib.trim() } : { first_name: l.first_name.trim(), last_name: l.last_name.trim() };
@@ -28,7 +28,7 @@ export function changesPayload(c: ChangeState) {
   if (c.age.trim()) out.age = Number(c.age.trim());
   if (c.gender) out.gender = c.gender;
   if (c.event_id) out.event_id = c.event_id;
-  if (c.division.trim()) out.division = c.division.trim();
+  if (c.other.trim()) out.other = c.other.trim();
   return out;
 }
 
@@ -74,6 +74,7 @@ export function LookupFields({
           <input
             className={inputClass}
             inputMode="numeric"
+            maxLength={12}
             value={value.bib}
             onChange={(e) => onChange({ ...value, bib: e.target.value })}
             autoComplete="off"
@@ -97,26 +98,42 @@ export function ChangeFields({
   value,
   onChange,
   events,
+  who,
 }: {
   value: ChangeState;
   onChange: (v: ChangeState) => void;
   events: Array<{ event_id: string; name: string }>;
+  who: "crew" | "runner";
 }) {
+  const yours = who === "runner";
   return (
     <fieldset className="space-y-3">
-      <legend className="text-base font-semibold">What should it be?</legend>
-      <p className="text-xs text-muted">Only fill in what needs to change. Leave the rest blank.</p>
+      <legend className="text-base font-semibold">What needs fixing?</legend>
+      <p className="text-xs text-muted">Fill in only what is wrong. Leave everything else blank.</p>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Correct first name">
-          <input className={inputClass} value={value.first_name} onChange={(e) => onChange({ ...value, first_name: e.target.value })} />
+          <input
+            className={inputClass}
+            value={value.first_name}
+            autoComplete={yours ? "given-name" : "off"}
+            maxLength={60}
+            onChange={(e) => onChange({ ...value, first_name: e.target.value })}
+          />
         </Field>
         <Field label="Correct last name">
-          <input className={inputClass} value={value.last_name} onChange={(e) => onChange({ ...value, last_name: e.target.value })} />
+          <input
+            className={inputClass}
+            value={value.last_name}
+            autoComplete={yours ? "family-name" : "off"}
+            maxLength={60}
+            onChange={(e) => onChange({ ...value, last_name: e.target.value })}
+          />
         </Field>
-        <Field label="Correct age (on race day)">
+        <Field label="Correct age">
           <input
             className={inputClass}
             inputMode="numeric"
+            autoComplete="off"
             value={value.age}
             onChange={(e) => onChange({ ...value, age: e.target.value.replace(/[^0-9]/g, "").slice(0, 3) })}
           />
@@ -133,7 +150,10 @@ export function ChangeFields({
             <option value="X">Non-binary</option>
           </select>
         </Field>
-        <Field label="Correct distance">
+      </div>
+      {/* Only races with more than one results list can have someone in the wrong one. */}
+      {events.length > 1 ? (
+        <Field label={yours ? "Which results should you be in?" : "Which results should they be in?"}>
           <select className={inputClass} value={value.event_id} onChange={(e) => onChange({ ...value, event_id: e.target.value })}>
             <option value="">No change</option>
             {events.map((e) => (
@@ -143,17 +163,23 @@ export function ChangeFields({
             ))}
           </select>
         </Field>
-        <Field label="Division (if any)">
-          <input
-            className={inputClass}
-            value={value.division}
-            placeholder="e.g. Clydesdale"
-            onChange={(e) => onChange({ ...value, division: e.target.value })}
-          />
-        </Field>
-      </div>
+      ) : null}
+      <Field label="Something else? (optional)" hint={yours ? "Tell us in your own words. Someone on the timing team will read it." : "In your own words. This goes to Michelle to handle by hand."}>
+        <textarea
+          className={`${inputClass} min-h-24`}
+          rows={3}
+          maxLength={1000}
+          value={value.other}
+          onChange={(e) => onChange({ ...value, other: e.target.value })}
+        />
+      </Field>
     </fieldset>
   );
+}
+
+/** Has the submitter asked for anything yet? */
+export function hasChanges(c: ChangeState): boolean {
+  return Object.keys(changesPayload(c)).length > 0;
 }
 
 export type Outcome = { kind: string; message: string };

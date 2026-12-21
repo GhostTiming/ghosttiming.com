@@ -33,9 +33,11 @@ export type RequestedChanges = {
   event_id?: string;
   /** Free text, e.g. "Clydesdale" or "Masters". Always reviewed, applied by hand. */
   division?: string;
+  /** "Something else" typed in the submitter's own words. Always reviewed, handled by hand. */
+  other?: string;
 };
 
-export const CHANGE_FIELDS = ["first_name", "last_name", "age", "gender", "event_id", "division"] as const;
+export const CHANGE_FIELDS = ["first_name", "last_name", "age", "gender", "event_id", "division", "other"] as const;
 export type ChangeField = (typeof CHANGE_FIELDS)[number];
 
 /** One division (award category) as posted with the results, or built from the CRM's scoring setup. */
