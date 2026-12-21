@@ -5,6 +5,7 @@ import { renderRunnerEmail } from "./notify";
 import { appliedEmail, confirmedRows, declinedEmail, moreInfoEmail, runnerContact } from "./outcome-email";
 
 const row = {
+  id: "00000000-0000-0000-0000-000000000001",
   source: "runner",
   raceName: "Mount Dora Half",
   providerRaceId: "6301",
@@ -75,5 +76,47 @@ describe("finish time and proof", () => {
     expect(readAttachment({ type: "image/jpeg", data: Buffer.from("<script>alert(1)</script>").toString("base64") })).toBe("invalid");
     expect(readAttachment({ data: "not base64!!" })).toBe("invalid");
     expect(readAttachment(undefined)).toBeNull();
+  });
+});
+
+describe("the confirmation link email and the timer's emails", () => {
+  it("the confirmation email is branded, has the button, and names only the race", async () => {
+    const { confirmationEmail } = await import("./notify");
+    const { html, text } = renderRunnerEmail(confirmationEmail("Mount Dora Half", "https://ghosttiming.com/results/update/confirm?token=abc"));
+    expect(html).toContain("Yes, confirm my update");
+    expect(html).toContain("confirm?token=abc");
+    expect(html).toContain("Mount Dora Half");
+    expect(text).toContain("Yes, confirm my update: https://ghosttiming.com/results/update/confirm?token=abc");
+  });
+
+  it("the timer's email leads with the status and lists the change as label and value", async () => {
+    const { renderReviewerEmail } = await import("./notify");
+    const { changeRows } = await import("./engine");
+    const { html, text } = renderReviewerEmail({
+      subject: "s",
+      tone: "action",
+      status: "Needs your approval",
+      title: "Verified update",
+      race: "Mount Dora Half",
+      asked: changeRows({ first_name: "Pat", last_name: "<b>Lee</b>", finish_time: "28:45" }),
+      details: [["From", "The runner"], ["Their email", ""]],
+      next: "Approve it under Needs you.",
+    });
+    expect(text.split("\n")[1]).toBe("NEEDS YOUR APPROVAL");
+    expect(text).toContain("  Change name to: Pat <b>Lee</b>");
+    expect(text).toContain("  Finish time they believe they ran: 28:45");
+    expect(text).not.toContain("Their email");
+    expect(html).toContain("&lt;b&gt;Lee&lt;/b&gt;");
+    expect(html).toContain("Open the review page");
+  });
+});
+
+describe("who the emails come from", () => {
+  it("uses the timer's name, and her own address once it is set", async () => {
+    const { fromHeader } = await import("./notify");
+    expect(fromHeader("Ghost Timing <hello@ghosttiming.com>")).toEqual({ name: "Michelle at Run 4 a Cause", address: "hello@ghosttiming.com" });
+    process.env.RESULTS_UPDATES_FROM_EMAIL = "timer@example.org";
+    expect(fromHeader("hello@ghosttiming.com").address).toBe("timer@example.org");
+    delete process.env.RESULTS_UPDATES_FROM_EMAIL;
   });
 });

@@ -81,3 +81,17 @@ describe("results updates (CRM side)", () => {
     expect(decisionNotice("approve", { ran: true, ok: false, status: null, error: "Already handled." })).toMatch(/Already handled/);
   });
 });
+
+describe("history by race", () => {
+  it("groups updates under their race, keeping the order they came in", async () => {
+    const { groupByRace } = await import("./results-updates");
+    const rows = [
+      { occurrenceId: "a", raceName: "Mount Dora", id: 1 },
+      { occurrenceId: "b", raceName: "Daytona", id: 2 },
+      { occurrenceId: "a", raceName: "Mount Dora", id: 3 },
+    ];
+    const groups = groupByRace(rows);
+    expect(groups.map((g) => g.raceName)).toEqual(["Mount Dora", "Daytona"]);
+    expect(groups[0].rows.map((r) => r.id)).toEqual([1, 3]);
+  });
+});

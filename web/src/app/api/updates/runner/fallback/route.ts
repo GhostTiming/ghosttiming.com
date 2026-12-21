@@ -34,19 +34,24 @@ export async function POST(req: NextRequest) {
   const race = line(body.race_name, 160);
   const code = /^\d{1,9}$/.test(String(body.code ?? "")) ? String(body.code) : "";
   const bib = line(body.bib, 12);
-  const sent = await notifyReviewer(
-    `Results question to handle by hand${race ? `: ${race}` : ""}`,
-    [
-      "This came through the catch-all form, so it is NOT on the review page. Reply to this email to reach the runner.",
-      `Why it came this way: ${line(body.reason, 200) || "the update form could not be used"}`,
-      `Race: ${race || "not given"}${code ? ` (RunSignup race ${code})` : ""}`,
-      `Name: ${name || "not given"}`,
-      ...(bib ? [`Bib: ${bib}`] : []),
-      `Email: ${email}`,
-      `What they wrote: ${message}`,
+  const sent = await notifyReviewer({
+    subject: `Results question to handle by hand${race ? `: ${race}` : ""}`,
+    tone: "action",
+    status: "Needs you: handle this one by hand",
+    title: "Results question",
+    race: race || undefined,
+    asked: [["In their own words", message]],
+    details: [
+      ["Name", name || "Not given"],
+      ["Bib", bib],
+      ["Email", email],
+      ["Race", `${race || "Not given"}${code ? ` (RunSignup race ${code})` : ""}`],
     ],
-    { replyTo: email },
-  );
+    notes: [`This came through the backup form, so it is not on the review page. Why: ${line(body.reason, 200) || "the update form could not be used"}.`],
+    next: "Reply to this email to reach the runner.",
+    noButton: true,
+    replyTo: email,
+  });
   if (!sent) return jsonError("We couldn't send that just now. Please try again in a few minutes.", 502);
   return NextResponse.json({ ok: true });
 }

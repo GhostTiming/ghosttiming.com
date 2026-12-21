@@ -30,7 +30,8 @@ const TAB_STATUSES: Record<Exclude<UpdateTab, "races">, string[]> = {
   needs_you: ["needs_review", "apply_failed"],
   by_hand: ["approved"],
   waiting: ["awaiting_email"],
-  history: ["applied", "rejected", "applying"],
+  // History is the full record: every update for every race, whatever its state.
+  history: ["applied", "rejected", "applying", "needs_review", "apply_failed", "approved", "awaiting_email"],
 };
 
 export function parseUpdateTab(value: string | undefined): UpdateTab {
@@ -200,7 +201,7 @@ export async function listUpdateRequests(pool: Pool, tab: Exclude<UpdateTab, "ra
         LEFT JOIN crm.bookings b ON b.occurrence_id = r.occurrence_id
         WHERE r.status = ANY($1::text[])
         ORDER BY r.created_at DESC
-        LIMIT 200
+        LIMIT ${tab === "history" ? 500 : 200}
       `,
       [TAB_STATUSES[tab]],
     );
@@ -209,6 +210,67 @@ export async function listUpdateRequests(pool: Pool, tab: Exclude<UpdateTab, "ra
     if (missingTable(error)) return [];
     throw error;
   }
+}
+
+/** One email the feature sent about a request. */
+export type UpdateMessageRow = {
+  id: string;
+  requestId: string;
+  audience: string;
+  kind: string;
+  subject: string;
+  body: string;
+  sentTo: string;
+  sent: boolean;
+  createdAt: string;
+};
+
+export const messageKindLabels: Record<string, string> = {
+  confirm_link: "Confirmation link",
+  applied: "Update confirmed",
+  more_info: "Asked for more information",
+  declined: "Declined",
+  needs_you: "Needs you",
+  unconfirmed: "Runner hasn't confirmed",
+  done: "Done",
+  problem: "Problem",
+};
+
+/** Every email sent about these requests, oldest first, keyed by request. */
+export async function listUpdateMessages(pool: Pool, requestIds: string[]): Promise<Map<string, UpdateMessageRow[]>> {
+  const byRequest = new Map<string, UpdateMessageRow[]>();
+  if (!requestIds.length) return byRequest;
+  try {
+    const result = await pool.query<UpdateMessageRow>(
+      `
+        SELECT m.id::text, m.request_id::text AS "requestId", m.audience, m.kind, m.subject, m.body,
+               m.sent_to AS "sentTo", m.sent, m.created_at::text AS "createdAt"
+        FROM public.update_messages m
+        WHERE m.request_id = ANY($1::uuid[])
+        ORDER BY m.created_at
+      `,
+      [requestIds],
+    );
+    for (const row of result.rows) {
+      const list = byRequest.get(row.requestId);
+      if (list) list.push(row);
+      else byRequest.set(row.requestId, [row]);
+    }
+  } catch (error) {
+    if (!missingTable(error)) throw error;
+  }
+  return byRequest;
+}
+
+/** History is read race by race: the races in the order of their latest update, each with its updates newest first. */
+export function groupByRace<T extends { occurrenceId: string; raceName: string }>(rows: T[]): Array<{ occurrenceId: string; raceName: string; rows: T[] }> {
+  const groups = new Map<string, { occurrenceId: string; raceName: string; rows: T[] }>();
+  for (const row of rows) {
+    const group = groups.get(row.occurrenceId);
+    if (group) group.rows.push(row);
+    else groups.set(row.occurrenceId, { occurrenceId: row.occurrenceId, raceName: row.raceName, rows: [row] });
+  }
+  return [...groups.values()];
 }
 
 export type UpdateRaceRow = {
@@ -427,7 +489,7 @@ export function decisionNotice(action: UpdateAction, result: DecisionResult): st
   if (action === "reject") return "Rejected. Nothing was changed. If the runner gave an email, they were told.";
   if (action === "mark_applied") return "Marked as done.";
   if (result.status === "applied") {
-    return "Done. The change was written to RunSignup. The runner was emailed a confirmation if they gave an email, and you'll get an email when it shows in the posted results.";
+    return "Done. The change was written to RunSignup. The runner was emailed a confirmation if they gave an email. You'll only hear more if it doesn't show in the posted results.";
   }
   if (result.status === "approved") return "Approved. This one has to be entered by hand; it's now under To do by hand.";
   if (result.status === "apply_failed") return "Approved, but RunSignup didn't accept the change. See the request for the reason.";

@@ -12,7 +12,10 @@ import {
   countUpdatesByTab,
   crewUpdateUrl,
   describeUpdate,
+  groupByRace,
+  listUpdateMessages,
   listUpdateRaces,
+  messageKindLabels,
   listUpdateRequests,
   parseUpdateTab,
   raceUpdateState,
@@ -20,6 +23,7 @@ import {
   updateStatusLabels,
   updateTabLabels,
   verifyLabels,
+  type UpdateMessageRow,
   type UpdateRaceRow,
   type UpdateRequestRow,
   type UpdateTab,
@@ -115,7 +119,47 @@ function AskBoxes() {
   );
 }
 
-function RequestCard({ request, tab }: { request: UpdateRequestRow; tab: UpdateTab }) {
+/** Every email sent about one request. Closed by default; each email opens by itself. */
+function Emails({ messages }: { messages: UpdateMessageRow[] }) {
+  if (!messages.length) return null;
+  return (
+    <details className="mt-3 rounded-xl border border-slate-200 text-sm">
+      <summary className="cursor-pointer px-4 py-3 font-semibold text-slate-800">
+        Emails about this update ({messages.length})
+      </summary>
+      <ul className="divide-y divide-slate-100 border-t border-slate-100">
+        {messages.map((message) => (
+          <li key={message.id}>
+            <details>
+              <summary className="flex cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2.5 text-slate-800">
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                    message.audience === "runner" ? "bg-blue-50 text-blue-800" : "bg-slate-100 text-slate-700"
+                  }`}
+                >
+                  {message.audience === "runner" ? "To the runner" : "To you"}
+                </span>
+                <span className="font-medium">{messageKindLabels[message.kind] ?? message.subject}</span>
+                {message.sent ? null : (
+                  <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-700">Did not send</span>
+                )}
+                <span className="text-xs text-slate-500">{formatWhen(message.createdAt)}</span>
+              </summary>
+              <div className="space-y-2 bg-slate-50 px-4 py-3">
+                <p className="text-xs text-slate-500">
+                  Sent to: {message.sentTo} · Subject: {message.subject}
+                </p>
+                <p className="whitespace-pre-line break-words text-slate-800">{message.body}</p>
+              </div>
+            </details>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+function RequestCard({ request, tab, messages }: { request: UpdateRequestRow; tab: UpdateTab; messages: UpdateMessageRow[] }) {
   const changes = request.finalChanges ?? request.requested ?? {};
   const lines = describeUpdate(changes, request.before);
   const actions = actionsForStatus(request.status);
@@ -255,6 +299,8 @@ function RequestCard({ request, tab }: { request: UpdateRequestRow; tab: UpdateT
 
       {request.reviewerNote ? <p className="mt-3 text-sm text-slate-600">Your note: {request.reviewerNote}</p> : null}
 
+      <Emails messages={messages} />
+
       {canApprove ? (
         <form action={decideUpdateAction} className="mt-4 border-t border-slate-100 pt-4">
           <input type="hidden" name="id" value={request.id} />
@@ -351,6 +397,56 @@ function RequestCard({ request, tab }: { request: UpdateRequestRow; tab: UpdateT
   );
 }
 
+/** History: a race opens to its updates, an update opens to its details and emails. Everything starts closed. */
+function HistoryByRace({ requests, messages }: { requests: UpdateRequestRow[]; messages: Map<string, UpdateMessageRow[]> }) {
+  return (
+    <div className="space-y-3">
+      {groupByRace(requests).map((race) => (
+        <details key={race.occurrenceId} className="rounded-2xl border border-slate-200 bg-white">
+          <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 px-5 py-4">
+            <span className="text-lg font-semibold text-slate-950">{race.raceName}</span>
+            <span className="text-sm text-slate-600">
+              {race.rows.length} update{race.rows.length === 1 ? "" : "s"} · latest {formatWhen(race.rows[0]?.createdAt ?? null)}
+            </span>
+          </summary>
+          <ul className="divide-y divide-slate-100 border-t border-slate-100">
+            {race.rows.map((request) => {
+              const who = [request.before?.first_name, request.before?.last_name].filter(Boolean).join(" ");
+              const typed = [request.lookupKey?.first_name, request.lookupKey?.last_name].filter(Boolean).join(" ");
+              const bib = request.before?.bib || request.lookupKey?.bib;
+              const lines = describeUpdate(request.finalChanges ?? request.requested ?? {}, request.before);
+              const emails = messages.get(request.id) ?? [];
+              return (
+                <li key={request.id}>
+                  <details>
+                    <summary className="flex cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 px-5 py-3 text-sm">
+                      <span className="font-semibold text-slate-950">
+                        {who || typed || "No name"}
+                        {bib ? ` · bib ${bib}` : ""}
+                      </span>
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_BADGE[request.status] ?? STATUS_BADGE.applying}`}>
+                        {updateStatusLabels[request.status] ?? request.status}
+                      </span>
+                      <span className="min-w-0 truncate text-slate-600">{lines[0] ?? ""}</span>
+                      <span className="ml-auto text-xs text-slate-500">
+                        {emails.length ? `${emails.length} email${emails.length === 1 ? "" : "s"} · ` : ""}
+                        {formatWhen(request.createdAt)}
+                      </span>
+                    </summary>
+                    <div className="px-3 pb-4">
+                      <RequestCard request={request} tab="history" messages={emails} />
+                    </div>
+                  </details>
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      ))}
+    </div>
+  );
+}
+
 function RaceRow({ race }: { race: UpdateRaceRow }) {
   const state = raceUpdateState(race);
   const switchable = race.provider === "runsignup" && Boolean(race.providerRaceId);
@@ -401,6 +497,10 @@ export default async function ResultsUpdatesPage({
     tab === "races" ? Promise.resolve([] as UpdateRequestRow[]) : listUpdateRequests(pool, tab),
     tab === "races" ? listUpdateRaces(pool) : Promise.resolve([] as UpdateRaceRow[]),
   ]);
+  const messages = await listUpdateMessages(
+    pool,
+    requests.map((request) => request.id),
+  );
 
   const options = (["needs_you", "by_hand", "waiting", "history", "races"] as const).map((value) => ({
     value,
@@ -458,10 +558,12 @@ export default async function ResultsUpdatesPage({
         </section>
       ) : requests.length === 0 ? (
         <p className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-slate-500">{EMPTY[tab]}</p>
+      ) : tab === "history" ? (
+        <HistoryByRace requests={requests} messages={messages} />
       ) : (
         <div className="space-y-4">
           {requests.map((request) => (
-            <RequestCard key={request.id} request={request} tab={tab} />
+            <RequestCard key={request.id} request={request} tab={tab} messages={messages.get(request.id) ?? []} />
           ))}
         </div>
       )}

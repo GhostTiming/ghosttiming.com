@@ -18,6 +18,7 @@ export const INFO_ASKS: Record<string, string> = {
 };
 
 type Row = {
+  id: string;
   source: string;
   raceName: string;
   providerRaceId: string;
@@ -55,7 +56,9 @@ export function appliedEmail(row: Row, changes: RequestedChanges, note?: string 
   return {
     subject: `Your results update is confirmed: ${row.raceName}`,
     heading: "Your update is confirmed",
-    intro: [`Your results update for ${row.raceName} has been made. Here is what we now have from your request:`],
+    race: row.raceName,
+    intro: ["Good news: your results update has been made."],
+    rowsLabel: "What we updated",
     rows: confirmedRows(changes, to),
     note,
     outro: ["Results pages can take a few minutes to refresh. If anything here is not right, just reply to this email."],
@@ -66,7 +69,8 @@ export function declinedEmail(row: Row, note?: string | null): RunnerEmail {
   return {
     subject: `About your results update: ${row.raceName}`,
     heading: "We couldn't make this update",
-    intro: [`We looked at your results update for ${row.raceName} and were not able to make it. Nothing was changed.`],
+    race: row.raceName,
+    intro: ["We looked at your results update and were not able to make it. Nothing was changed."],
     note,
     outro: ["If you think we got this wrong, reply to this email with anything that helps, like a screenshot of your time or a photo from the finish."],
     button: { label: "Send a new update", url: `${siteUrl()}/results/update?race=${encodeURIComponent(row.providerRaceId)}` },
@@ -80,8 +84,9 @@ export function moreInfoEmail(row: Row, asks: string[], note?: string | null): R
   return {
     subject: `A little help with your results update: ${row.raceName}`,
     heading: "Help us get this right",
+    race: row.raceName,
     intro: [
-      `Thanks for your results update for ${row.raceName}. We want to get it right for you.`,
+      "Thanks for your results update. We want to get it right for you.",
       "Any one of these helps. You don't need all of them, and if you don't have a photo or a link, that's completely fine:",
     ],
     bullets: [...(asks.length ? asks : [INFO_ASKS.app_screenshot, INFO_ASKS.workout_link]), EXPLAIN_INSTEAD],
@@ -92,15 +97,15 @@ export function moreInfoEmail(row: Row, asks: string[], note?: string | null): R
 
 export async function emailRunnerApplied(row: Row, changes: RequestedChanges, note?: string | null): Promise<boolean> {
   const to = runnerContact(row);
-  return to ? sendRunnerEmail(to, appliedEmail(row, changes, note)) : false;
+  return to ? sendRunnerEmail(to, appliedEmail(row, changes, note), { requestId: row.id, kind: "applied", sentTo: "The email they typed" }) : false;
 }
 
 export async function emailRunnerDeclined(row: Row, note?: string | null): Promise<boolean> {
   const to = runnerContact(row);
-  return to ? sendRunnerEmail(to, declinedEmail(row, note)) : false;
+  return to ? sendRunnerEmail(to, declinedEmail(row, note), { requestId: row.id, kind: "declined", sentTo: "The email they typed" }) : false;
 }
 
 export async function emailRunnerMoreInfo(row: Row, askKeys: string[], note?: string | null): Promise<boolean> {
   const to = runnerContact(row);
-  return to ? sendRunnerEmail(to, moreInfoEmail(row, askKeys.map((k) => INFO_ASKS[k]).filter(Boolean), note)) : false;
+  return to ? sendRunnerEmail(to, moreInfoEmail(row, askKeys.map((k) => INFO_ASKS[k]).filter(Boolean), note), { requestId: row.id, kind: "more_info", sentTo: "The email they typed" }) : false;
 }
