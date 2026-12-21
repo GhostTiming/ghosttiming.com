@@ -3,12 +3,14 @@
 import { FormEvent, useEffect, useState } from "react";
 import {
   ChangeFields,
+  Field,
   LookupFields,
   OutcomeBox,
   changesPayload,
   emptyChanges,
   emptyLookup,
   hasChanges,
+  inputClass,
   lookupPayload,
   type Outcome,
 } from "./fields";
@@ -21,6 +23,7 @@ export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChang
   const [loadError, setLoadError] = useState("");
   const [lookup, setLookup] = useState(emptyLookup);
   const [changes, setChanges] = useState(emptyChanges);
+  const [email, setEmail] = useState("");
   const [website, setWebsite] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -44,7 +47,7 @@ export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChang
       const res = await fetch("/api/updates/runner", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, lookup: lookupPayload(lookup), changes: changesPayload(changes), website }),
+        body: JSON.stringify({ code, lookup: lookupPayload(lookup), email: email.trim(), changes: changesPayload(changes), website }),
       });
       const body = (await res.json().catch(() => ({}))) as { outcome?: Outcome; error?: string };
       if (!res.ok || !body.outcome) throw new Error(body.error || "Could not send.");
@@ -79,10 +82,22 @@ export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChang
       {race && !outcome ? (
         <form onSubmit={(e) => void onSubmit(e)} className="space-y-5 rounded-xl border border-border bg-card p-4 shadow-sm">
           <p className="text-sm text-muted">
-            Wrong age, name or gender in the results? Tell us what it should be. We&apos;ll email a confirmation link
-            to the address on your registration, and nothing changes until you click it.
+            Something wrong or missing in the results? Tell us what it should be. If we find your registration,
+            we&apos;ll email a confirmation link to the address on it. If we can&apos;t, the timing team will follow up.
           </p>
           <LookupFields value={lookup} onChange={setLookup} who="runner" />
+          <Field label="Your email" hint="So the timing team can reach you about this request.">
+            <input
+              className={inputClass}
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              required
+              maxLength={120}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </Field>
           <ChangeFields value={changes} onChange={setChanges} events={race.events} who="runner" />
           <input
             type="text"

@@ -3,6 +3,8 @@ import { db } from "@/db";
 import { updateRequests } from "@/db/schema";
 import { notifyReviewer } from "./notify";
 import { getPostedResultsFor } from "./runsignup";
+
+const label = (r: { source: string }) => (r.source === "crew" ? "Crew update" : "Verified update");
 import type { RequestedChanges, ResultRow } from "./types";
 
 /**
@@ -133,7 +135,7 @@ export async function verifyAppliedChanges(
     if (missing && missing.length === 0) {
       reflected += 1;
       await save({ verifyStatus: "reflected", verifiedAt: now, verifyNextAt: null });
-      await notifyReviewer(`Results updated: ${r.raceName}`, [
+      await notifyReviewer(`${label(r)} confirmed in results: ${r.raceName}`, [
         `${who}: ${describe(changes)}`,
         requestedBy,
         "This change now shows in the posted results.",
@@ -142,7 +144,7 @@ export async function verifyAppliedChanges(
       // Not in the posted results (before the race, hasn't finished, or no
       // bib). There is nothing to watch for, so confirm the write once and stop.
       await save({ verifyStatus: "not_in_results", verifiedAt: now, verifyNextAt: null });
-      await notifyReviewer(`Updated in RunSignup: ${r.raceName}`, [
+      await notifyReviewer(`${label(r)} applied in RunSignup: ${r.raceName}`, [
         `${who}: ${describe(changes)}`,
         requestedBy,
         "The registration is updated in RunSignup. This person isn't in the posted results right now, so there is nothing to check there. If they finish later, their result will come through with the corrected details.",

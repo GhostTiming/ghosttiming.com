@@ -30,6 +30,7 @@ export async function POST(req: NextRequest) {
       submittedBy: typeof body.submitted_by === "string" ? body.submitted_by : undefined,
       key,
       changes,
+      sendAnyway: body.send_anyway === true,
       note: typeof body.note === "string" ? body.note : undefined,
     });
     return NextResponse.json({ ok: true, outcome });

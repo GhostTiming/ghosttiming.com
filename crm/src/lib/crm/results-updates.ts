@@ -63,6 +63,10 @@ export type UpdateRequestRow = {
   source: string;
   submittedBy: string | null;
   requested: UpdateChanges;
+  /** What the sender typed to find the person, plus the runner's own email when they gave one. */
+  lookupKey: { kind?: string; bib?: string; first_name?: string; last_name?: string; contact_email?: string } | null;
+  /** No registration matched, so nothing was checked or confirmed by email. */
+  unverified: boolean;
   finalChanges: UpdateChanges | null;
   before: { bib?: string; first_name?: string; last_name?: string; age?: number | null; gender?: string; event_name?: string | null; to_event_name?: string } | null;
   impact: UpdateImpact | null;
@@ -170,6 +174,8 @@ export async function listUpdateRequests(pool: Pool, tab: Exclude<UpdateTab, "ra
           r.source,
           r.submitted_by AS "submittedBy",
           r.requested,
+          r.lookup_key AS "lookupKey",
+          (r.registration_id IS NULL) AS "unverified",
           r.final_changes AS "finalChanges",
           r.before,
           r.impact,
