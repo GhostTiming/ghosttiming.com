@@ -13,6 +13,7 @@ import {
   lookupPayload,
   type Outcome,
 } from "./fields";
+import { BrandShell, primaryButtonClass } from "./BrandShell";
 
 type Ev = { event_id: string; name: string };
 
@@ -58,23 +59,27 @@ export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChang
   }
 
   return (
-    <div className="mx-auto max-w-xl px-4 py-8">
-      <p className="text-xs uppercase tracking-[0.18em] text-muted">Ghost Timing</p>
-      <h1 className="mt-1 text-2xl font-semibold">Questions about your results?</h1>
-      {race ? <p className="mt-1 text-base">{race.name}</p> : null}
-      {onChangeRace && !outcome ? (
-        <button type="button" onClick={onChangeRace} className="mt-1 text-sm text-muted underline">
-          Not your race? Pick another
-        </button>
-      ) : null}
-      {loadError ? <p className="mt-4 text-sm text-red-400">{loadError}</p> : null}
+    <BrandShell
+      title="Questions about your results?"
+      subtitle={
+        race || onChangeRace ? (
+          <>
+            {race ? <p>{race.name}</p> : null}
+            {onChangeRace && !outcome ? (
+              <button type="button" onClick={onChangeRace} className="mt-1 text-sm text-white/90 underline">
+                Not your race? Pick another
+              </button>
+            ) : null}
+          </>
+        ) : undefined
+      }
+    >
+      {loadError ? <p className="text-sm text-danger">{loadError}</p> : null}
       {race && outcome ? (
-        <div className="mt-6">
-          <OutcomeBox outcome={outcome} />
-        </div>
+        <OutcomeBox outcome={outcome} />
       ) : null}
       {race && !outcome ? (
-        <form onSubmit={(e) => void onSubmit(e)} className="mt-5 space-y-5 rounded-xl border border-border bg-card p-4">
+        <form onSubmit={(e) => void onSubmit(e)} className="space-y-5 rounded-xl border border-border bg-card p-4 shadow-sm">
           <p className="text-sm text-muted">
             Registered with the wrong age, name, gender or distance? Tell us what it should be. We&apos;ll email a
             confirmation link to the address on your registration, and nothing changes until you click it.
@@ -93,16 +98,16 @@ export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChang
             value={website}
             onChange={(e) => setWebsite(e.target.value)}
           />
-          {error ? <p className="text-sm text-red-400">{error}</p> : null}
+          {error ? <p className="text-sm text-danger">{error}</p> : null}
           <button
             type="submit"
             disabled={busy}
-            className="min-h-12 w-full rounded-md bg-accent px-3 text-lg font-medium text-white disabled:opacity-60"
+            className={primaryButtonClass}
           >
             {busy ? "Sending…" : "Send"}
           </button>
         </form>
       ) : null}
-    </div>
+    </BrandShell>
   );
 }

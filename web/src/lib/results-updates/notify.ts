@@ -72,7 +72,7 @@ export async function sendRunnerConfirmation(to: string, raceName: string, link:
         "",
         "If it wasn't you, ignore this email and nothing will change.",
         "",
-        "Ghost Timing",
+        "Run 4 a Cause race timing",
       ].join("\n"),
     });
     return true;

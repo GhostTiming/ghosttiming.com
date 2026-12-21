@@ -6,7 +6,7 @@ import { detectRace } from "@/lib/results-updates/referrer";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
-  title: "Questions about your results · Ghost Timing",
+  title: "Questions about your results · Run 4 a Cause",
   robots: { index: false },
   // Don't pass this page's address (it can hold a race id) on to other sites.
   referrer: "same-origin",

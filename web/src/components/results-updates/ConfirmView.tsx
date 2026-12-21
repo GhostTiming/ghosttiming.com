@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { BrandShell, primaryButtonClass } from "./BrandShell";
 import { OutcomeBox, type Outcome } from "./fields";
 
 /** A button, not an automatic confirm, so email link scanners can't confirm for the runner. */
@@ -29,27 +30,23 @@ export function ConfirmView({ token }: { token: string }) {
   }
 
   return (
-    <div className="mx-auto max-w-md px-4 py-12">
-      <p className="text-xs uppercase tracking-[0.18em] text-muted">Ghost Timing</p>
-      <h1 className="mt-1 text-2xl font-semibold">Confirm your update</h1>
+    <BrandShell title="Confirm your update" narrow>
       {outcome ? (
-        <div className="mt-6">
-          <OutcomeBox outcome={outcome} />
-        </div>
+        <OutcomeBox outcome={outcome} />
       ) : (
         <>
-          <p className="mt-3 text-sm text-muted">Press confirm to send your results update to the timer.</p>
-          {error ? <p className="mt-3 text-sm text-red-400">{error}</p> : null}
+          <p className="text-sm text-muted">Press confirm to send your results update to the timer.</p>
+          {error ? <p className="mt-3 text-sm text-danger">{error}</p> : null}
           <button
             type="button"
             onClick={() => void confirm()}
             disabled={busy || !token}
-            className="mt-6 min-h-12 w-full rounded-md bg-accent px-3 text-lg font-medium text-white disabled:opacity-60"
+            className={`mt-6 ${primaryButtonClass}`}
           >
             {busy ? "Confirming…" : "Confirm"}
           </button>
         </>
       )}
-    </div>
+    </BrandShell>
   );
 }

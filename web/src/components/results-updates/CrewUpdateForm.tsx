@@ -13,6 +13,7 @@ import {
   lookupPayload,
   type Outcome,
 } from "./fields";
+import { BrandShell, primaryButtonClass } from "./BrandShell";
 
 type Race = { id: string; name: string; day?: string };
 type Ev = { event_id: string; name: string };
@@ -87,13 +88,12 @@ export function CrewUpdateForm() {
   }
 
   return (
-    <div className="mx-auto max-w-xl px-4 py-6">
-      <p className="text-xs uppercase tracking-[0.18em] text-muted">Ghost Timing crew</p>
-      <h1 className="mt-1 text-2xl font-semibold">Participant update</h1>
-      <p className="mt-2 text-sm text-muted">
-        Fixes that don&apos;t change any awards go straight in. Anything that could change an award goes to Michelle first.
-      </p>
-      <form onSubmit={(e) => void onSubmit(e)} className="mt-5 space-y-5 rounded-xl border border-border bg-card p-4">
+    <BrandShell
+      eyebrow="Timing crew"
+      title="Participant update"
+      subtitle="Fixes that don't change any awards go straight in. Anything that could change an award goes to Michelle first."
+    >
+      <form onSubmit={(e) => void onSubmit(e)} className="space-y-5 rounded-xl border border-border bg-card p-4 shadow-sm">
         <div className="grid grid-cols-2 gap-3">
           <Field label="Race">
             <select className={inputClass} value={raceId} onChange={(e) => setRaceId(e.target.value)} required>
@@ -114,16 +114,16 @@ export function CrewUpdateForm() {
         <Field label="Note for Michelle (optional)">
           <input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
         </Field>
-        {error ? <p className="text-sm text-red-400">{error}</p> : null}
+        {error ? <p className="text-sm text-danger">{error}</p> : null}
         {outcome ? <OutcomeBox outcome={outcome} /> : null}
         <button
           type="submit"
           disabled={busy || !raceId}
-          className="min-h-12 w-full rounded-md bg-accent px-3 text-lg font-medium text-white disabled:opacity-60"
+          className={primaryButtonClass}
         >
           {busy ? "Sending…" : "Send update"}
         </button>
       </form>
-    </div>
+    </BrandShell>
   );
 }
