@@ -124,11 +124,17 @@ export async function verifyAppliedChanges(
     const who = bib ? `Bib ${bib}${fullName ? ` (${fullName})` : ""}` : fullName || "A participant with no bib";
     const requestedBy = `Requested by ${r.source === "crew" ? `crew${r.submittedBy ? ` (${r.submittedBy})` : ""}` : "the runner"}, ${r.decidedBy === "auto" ? "approved automatically" : `approved by ${r.decidedBy ?? "you"}`}.`;
     const toEvent = (r.before as { to_event_name?: string } | null)?.to_event_name;
+    // One email per request: a change Michelle approved herself already told her
+    // it was done on the review page, so only automatic ones are announced.
+    // A change that fails to show in results is always reported.
+    const tellWhenDone = r.decidedBy === "auto";
 
     if (missing && missing.length === 0) {
       reflected += 1;
       await save({ verifyStatus: "reflected", verifiedAt: now, verifyNextAt: null });
-      await notifyReviewer({
+      if (tellWhenDone) await notifyReviewer({
+        requestId: r.id,
+        kind: "done",
         subject: `${label(r)} confirmed in results: ${r.raceName}`,
         tone: "done",
         status: "Done. It now shows in the posted results.",
@@ -142,7 +148,9 @@ export async function verifyAppliedChanges(
       // Not in the posted results (before the race, hasn't finished, or no
       // bib). There is nothing to watch for, so confirm the write once and stop.
       await save({ verifyStatus: "not_in_results", verifiedAt: now, verifyNextAt: null });
-      await notifyReviewer({
+      if (tellWhenDone) await notifyReviewer({
+        requestId: r.id,
+        kind: "done",
         subject: `${label(r)} applied in RunSignup: ${r.raceName}`,
         tone: "done",
         status: "Done. Updated in RunSignup.",
@@ -157,6 +165,8 @@ export async function verifyAppliedChanges(
       alerted += 1;
       await save({ verifyStatus: "alerted", verifyNextAt: nextCheckAfter(appliedAt, now, true) });
       await notifyReviewer({
+        requestId: r.id,
+        kind: "problem",
         subject: `Results not updated yet: ${r.raceName}`,
         tone: "problem",
         status: "Heads up: the posted results haven't caught up",

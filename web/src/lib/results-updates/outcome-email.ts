@@ -18,6 +18,7 @@ export const INFO_ASKS: Record<string, string> = {
 };
 
 type Row = {
+  id: string;
   source: string;
   raceName: string;
   providerRaceId: string;
@@ -96,15 +97,15 @@ export function moreInfoEmail(row: Row, asks: string[], note?: string | null): R
 
 export async function emailRunnerApplied(row: Row, changes: RequestedChanges, note?: string | null): Promise<boolean> {
   const to = runnerContact(row);
-  return to ? sendRunnerEmail(to, appliedEmail(row, changes, note)) : false;
+  return to ? sendRunnerEmail(to, appliedEmail(row, changes, note), { requestId: row.id, kind: "applied", sentTo: "The email they typed" }) : false;
 }
 
 export async function emailRunnerDeclined(row: Row, note?: string | null): Promise<boolean> {
   const to = runnerContact(row);
-  return to ? sendRunnerEmail(to, declinedEmail(row, note)) : false;
+  return to ? sendRunnerEmail(to, declinedEmail(row, note), { requestId: row.id, kind: "declined", sentTo: "The email they typed" }) : false;
 }
 
 export async function emailRunnerMoreInfo(row: Row, askKeys: string[], note?: string | null): Promise<boolean> {
   const to = runnerContact(row);
-  return to ? sendRunnerEmail(to, moreInfoEmail(row, askKeys.map((k) => INFO_ASKS[k]).filter(Boolean), note)) : false;
+  return to ? sendRunnerEmail(to, moreInfoEmail(row, askKeys.map((k) => INFO_ASKS[k]).filter(Boolean), note), { requestId: row.id, kind: "more_info", sentTo: "The email they typed" }) : false;
 }

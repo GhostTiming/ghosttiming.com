@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { failStuckApplies, hasOpenWork, runQueuedActions } from "@/lib/results-updates/engine";
+import { alertUnconfirmed, failStuckApplies, hasOpenWork, runQueuedActions } from "@/lib/results-updates/engine";
 import { setNextWorkDue, workMaybeDue } from "@/lib/results-updates/pending-flag";
 import { verifyAppliedChanges } from "@/lib/results-updates/verify";
 
@@ -13,7 +13,8 @@ export const maxDuration = 120;
  * every ten minutes as a safety net):
  * 1. run decisions the CRM queued but could not hand over,
  * 2. flag writes that never finished,
- * 3. check that changes written to RunSignup show in posted results.
+ * 3. tell Michelle about runner requests nobody confirmed after 30 minutes,
+ * 4. check that changes written to RunSignup show in posted results.
  */
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
@@ -30,9 +31,10 @@ export async function GET(req: NextRequest) {
 
   const actions = await runQueuedActions(now);
   const stuck = await failStuckApplies(now);
+  const unconfirmed = await alertUnconfirmed(now);
   const verify = await verifyAppliedChanges(now);
   // Look again in a minute while a decision or a write is still in flight.
   const next = (await hasOpenWork()) ? new Date(now.getTime() + 60_000) : verify.nextDue;
   await setNextWorkDue(next);
-  return NextResponse.json({ ok: true, actions, stuck, ...verify });
+  return NextResponse.json({ ok: true, actions, stuck, unconfirmed, ...verify });
 }

@@ -5,6 +5,7 @@ import { renderRunnerEmail } from "./notify";
 import { appliedEmail, confirmedRows, declinedEmail, moreInfoEmail, runnerContact } from "./outcome-email";
 
 const row = {
+  id: "00000000-0000-0000-0000-000000000001",
   source: "runner",
   raceName: "Mount Dora Half",
   providerRaceId: "6301",
@@ -107,5 +108,15 @@ describe("the confirmation link email and the timer's emails", () => {
     expect(text).not.toContain("Their email");
     expect(html).toContain("&lt;b&gt;Lee&lt;/b&gt;");
     expect(html).toContain("Open the review page");
+  });
+});
+
+describe("who the emails come from", () => {
+  it("uses the timer's name, and her own address once it is set", async () => {
+    const { fromHeader } = await import("./notify");
+    expect(fromHeader("Ghost Timing <hello@ghosttiming.com>")).toEqual({ name: "Michelle at Run 4 a Cause", address: "hello@ghosttiming.com" });
+    process.env.RESULTS_UPDATES_FROM_EMAIL = "timer@example.org";
+    expect(fromHeader("hello@ghosttiming.com").address).toBe("timer@example.org");
+    delete process.env.RESULTS_UPDATES_FROM_EMAIL;
   });
 });

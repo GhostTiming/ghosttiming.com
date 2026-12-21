@@ -1,4 +1,6 @@
 import nodemailer from "nodemailer";
+import { db } from "@/db";
+import { updateMessages } from "@/db/schema";
 
 /**
  * Email for results updates, through the same SMTP settings as the contact form.
@@ -8,17 +10,61 @@ import nodemailer from "nodemailer";
  *   only after the bib or name matched exactly one registration.
  */
 
-function transport() {
-  const host = process.env.SMTP_HOST;
-  const port = Number(process.env.SMTP_PORT || 587);
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
-  const from = process.env.CONTACT_FROM_EMAIL;
-  if (!host || !user || !pass || !from) return null;
+/**
+ * Who results-update emails come from. The name is always the timer's
+ * ("Michelle at Run 4 a Cause"). The address is RESULTS_UPDATES_FROM_EMAIL when
+ * set, else the site's contact address. A mailbox on another domain usually
+ * needs its own sign-in to send, so RESULTS_UPDATES_SMTP_HOST / _PORT / _USER /
+ * _PASS override the site's SMTP settings when all are present.
+ */
+export function fromHeader(contactFrom: string): { name: string; address: string } {
+  const bare = (v: string) => (v.match(/<([^>]+)>/)?.[1] ?? v).trim();
   return {
-    from,
+    name: process.env.RESULTS_UPDATES_FROM_NAME || "Michelle at Run 4 a Cause",
+    address: bare(process.env.RESULTS_UPDATES_FROM_EMAIL || contactFrom),
+  };
+}
+
+function transport() {
+  const own = Boolean(process.env.RESULTS_UPDATES_SMTP_HOST && process.env.RESULTS_UPDATES_SMTP_USER && process.env.RESULTS_UPDATES_SMTP_PASS);
+  const host = own ? process.env.RESULTS_UPDATES_SMTP_HOST : process.env.SMTP_HOST;
+  const port = Number((own ? process.env.RESULTS_UPDATES_SMTP_PORT : process.env.SMTP_PORT) || 587);
+  const user = own ? process.env.RESULTS_UPDATES_SMTP_USER : process.env.SMTP_USER;
+  const pass = own ? process.env.RESULTS_UPDATES_SMTP_PASS : process.env.SMTP_PASS;
+  const contact = process.env.RESULTS_UPDATES_FROM_EMAIL || process.env.CONTACT_FROM_EMAIL;
+  if (!host || !user || !pass || !contact) return null;
+  return {
+    from: fromHeader(contact),
     mailer: nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass } }),
   };
+}
+
+/** Where an email is filed in the request's history. */
+export type MessageLog = {
+  requestId: string;
+  /** Short machine name: confirm_link, applied, more_info, declined, needs_you, done, problem, unconfirmed. */
+  kind: string;
+  /** Where it went, in words. Never a registration's address. */
+  sentTo: string;
+  /** Text to cut out of the saved copy (a private link). */
+  redact?: string;
+};
+
+async function logMessage(audience: "runner" | "timer", log: MessageLog | undefined, subject: string, text: string, sent: boolean): Promise<void> {
+  if (!log) return;
+  try {
+    await db.insert(updateMessages).values({
+      requestId: log.requestId,
+      audience,
+      kind: log.kind,
+      subject: subject.slice(0, 300),
+      body: (log.redact ? text.split(log.redact).join("[private link, not saved]") : text).slice(0, 8000),
+      sentTo: log.sentTo,
+      sent,
+    });
+  } catch (err) {
+    console.error("[results-updates] could not save the email to history", err instanceof Error ? err.message : err);
+  }
 }
 
 export function siteUrl(): string {
@@ -145,6 +191,10 @@ export type ReviewerEmail = {
   /** Leave out the review page button (the request is not on that page). */
   noButton?: boolean;
   replyTo?: string;
+  /** The request this is about, so the email is kept in its history. */
+  requestId?: string;
+  /** Short machine name for the history: needs_you, done, problem, unconfirmed. */
+  kind?: string;
 };
 
 /** The timer's email, as HTML plus a plain-text copy. Pure, so it can be tested. */
@@ -186,15 +236,19 @@ export function renderReviewerEmail(e: ReviewerEmail): { html: string; text: str
 export async function notifyReviewer(email: ReviewerEmail): Promise<boolean> {
   const to = process.env.RESULTS_UPDATES_NOTIFY_EMAIL;
   const t = transport();
-  if (!to || !t) return false;
   const { html, text } = renderReviewerEmail(email);
-  try {
-    await t.mailer.sendMail({ from: t.from, to, replyTo: email.replyTo, subject: email.subject, text, html });
-    return true;
-  } catch (err) {
-    console.error("[results-updates] reviewer email failed", err instanceof Error ? err.message : err);
-    return false;
+  const log: MessageLog | undefined = email.requestId ? { requestId: email.requestId, kind: email.kind ?? email.tone, sentTo: "You" } : undefined;
+  let sent = false;
+  if (to && t) {
+    try {
+      await t.mailer.sendMail({ from: t.from, to, replyTo: email.replyTo, subject: email.subject, text, html });
+      sent = true;
+    } catch (err) {
+      console.error("[results-updates] reviewer email failed", err instanceof Error ? err.message : err);
+    }
   }
+  await logMessage("timer", log, email.subject, text, sent);
+  return sent;
 }
 
 // ---------------------------------------------------------------------------
@@ -267,24 +321,27 @@ export function renderRunnerEmail(e: RunnerEmail): { html: string; text: string 
 }
 
 /** Send a branded email to the runner. Replies go to the timer's inbox. */
-export async function sendRunnerEmail(to: string, email: RunnerEmail): Promise<boolean> {
+export async function sendRunnerEmail(to: string, email: RunnerEmail, log?: MessageLog): Promise<boolean> {
   const t = transport();
-  if (!t) return false;
   const { html, text } = renderRunnerEmail(email);
-  try {
-    await t.mailer.sendMail({
-      from: t.from,
-      to,
-      replyTo: process.env.RESULTS_UPDATES_NOTIFY_EMAIL || undefined,
-      subject: email.subject,
-      text,
-      html,
-    });
-    return true;
-  } catch (err) {
-    console.error("[results-updates] runner email failed", err instanceof Error ? err.message : err);
-    return false;
+  let sent = false;
+  if (t) {
+    try {
+      await t.mailer.sendMail({
+        from: t.from,
+        to,
+        replyTo: process.env.RESULTS_UPDATES_NOTIFY_EMAIL || undefined,
+        subject: email.subject,
+        text,
+        html,
+      });
+      sent = true;
+    } catch (err) {
+      console.error("[results-updates] runner email failed", err instanceof Error ? err.message : err);
+    }
   }
+  await logMessage("runner", log, email.subject, text, sent);
+  return sent;
 }
 
 /** The confirmation link. It names the race only: nothing from the registration. */
@@ -299,6 +356,10 @@ export function confirmationEmail(raceName: string, link: string): RunnerEmail {
   };
 }
 
-export async function sendRunnerConfirmation(to: string, raceName: string, link: string): Promise<boolean> {
-  return sendRunnerEmail(to, confirmationEmail(raceName, link));
+export async function sendRunnerConfirmation(to: string, raceName: string, link: string, requestId?: string): Promise<boolean> {
+  return sendRunnerEmail(
+    to,
+    confirmationEmail(raceName, link),
+    requestId ? { requestId, kind: "confirm_link", sentTo: "The email on their registration", redact: link } : undefined,
+  );
 }

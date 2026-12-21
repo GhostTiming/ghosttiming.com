@@ -233,3 +233,30 @@ export const updateActions = pgTable(
     pendingIdx: index("update_actions_pending_idx").on(t.processedAt, t.createdAt),
   }),
 );
+
+/**
+ * Every email the results-update feature sends about a request, so the review
+ * page can show the whole exchange. `audience` is "runner" or "timer".
+ * `sent_to` describes where it went in words ("the email they typed"); the
+ * address on a registration is never stored. Bodies are the plain-text copy,
+ * with private links removed.
+ */
+export const updateMessages = pgTable(
+  "update_messages",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    requestId: uuid("request_id")
+      .notNull()
+      .references(() => updateRequests.id, { onDelete: "cascade" }),
+    audience: text("audience").notNull(),
+    kind: text("kind").notNull(),
+    subject: text("subject").notNull(),
+    body: text("body").notNull(),
+    sentTo: text("sent_to").notNull(),
+    sent: boolean("sent").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => ({
+    requestIdx: index("update_messages_request_idx").on(t.requestId, t.createdAt),
+  }),
+);
