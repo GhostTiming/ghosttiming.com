@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { sanitizeChanges, sanitizeEmail, updateLabel } from "./engine";
-import { buildDistanceChoices, cleanSetName, type RsuEvent } from "./runsignup";
+import { sanitizeChanges, sanitizeEmail, sanitizeLookup, updateLabel } from "./engine";
+import { buildDistanceChoices, cleanSetName, pickMatch, type RsuEvent } from "./runsignup";
 
 // The Daytona Beach Turkey Trot shape: three 5K sign-up options scored as one 5K.
 const turkeyTrot: RsuEvent[] = [
@@ -74,5 +74,59 @@ describe("no dead ends", () => {
     expect(updateLabel({ source: "crew", registrationId: null })).toBe("Unverified update");
     expect(updateLabel({ source: "runner", registrationId: "55" })).toBe("Verified update");
     expect(updateLabel({ source: "crew", registrationId: "55" })).toBe("Crew update");
+  });
+});
+
+describe("working out who a request is about", () => {
+  const person = (id: string, first: string, last: string, bib: string, email?: string) => ({
+    registration_id: id,
+    event_id: "1",
+    bib,
+    first_name: first,
+    last_name: last,
+    gender: "F",
+    age: 38,
+    email,
+  });
+  const michelle = person("10", "Michelle", "McTest", "", "m@example.com");
+
+  it("finds someone with no bib on file by name, when the bib they wore finds nobody", () => {
+    const out = pickMatch({ bib: "9999", first_name: "Michelle", last_name: "McTest" }, [], [michelle], "m@example.com");
+    expect(out.match?.registration_id).toBe("10");
+    expect(out.match && "how" in out && out.how).toBe("name");
+  });
+
+  it("uses the bib when it finds one person", () => {
+    const out = pickMatch({ bib: "55" }, [person("11", "Pat", "Lee", "55")], []);
+    expect(out.match?.registration_id).toBe("11");
+  });
+
+  it("tells two people with the same name apart by the email typed", () => {
+    const twins = [person("20", "Sam", "Roe", "", "a@example.com"), person("21", "Sam", "Roe", "", "b@example.com")];
+    expect(pickMatch({ first_name: "Sam", last_name: "Roe" }, [], twins, "B@example.com").match?.registration_id).toBe("21");
+    expect(pickMatch({ first_name: "Sam", last_name: "Roe" }, [], twins, "c@example.com").match).toBeNull();
+  });
+
+  it("sends a bib that belongs to someone else to a person", () => {
+    const holder = person("30", "Jo", "Kim", "77");
+    const out = pickMatch({ bib: "77", first_name: "Michelle", last_name: "McTest" }, [holder], [michelle]);
+    expect(out.match).toBeNull();
+    expect(!out.match && out.reason).toMatch(/someone else/);
+  });
+
+  it("still trusts the bib when the name typed is just a different spelling", () => {
+    const holder = person("30", "Jo", "Kim", "77");
+    expect(pickMatch({ bib: "77", first_name: "Joe", last_name: "Kim" }, [holder], []).match?.registration_id).toBe("30");
+  });
+
+  it("says so when nobody matches", () => {
+    const out = pickMatch({ bib: "9999" }, [], []);
+    expect(!out.match && out.reason).toBe("No registration matches bib 9999.");
+  });
+
+  it("accepts a bib, a name, or both", () => {
+    expect(sanitizeLookup({ bib: " 9999 ", first_name: "Michelle", last_name: "McTest" })).toEqual({ bib: "9999", first_name: "Michelle", last_name: "McTest" });
+    expect(sanitizeLookup({ bib: "", first_name: "Michelle", last_name: "" })).toBeNull();
+    expect(sanitizeLookup({ bib: "12 34" })).toBeNull();
   });
 });

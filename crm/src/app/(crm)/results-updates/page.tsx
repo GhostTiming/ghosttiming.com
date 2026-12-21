@@ -105,7 +105,7 @@ function RequestCard({ request, tab }: { request: UpdateRequestRow; tab: UpdateT
   const who = [request.before?.first_name, request.before?.last_name].filter(Boolean).join(" ");
   const canApprove = actions.includes("approve");
   const key = request.lookupKey;
-  const typed = key?.bib ? `bib ${key.bib}` : [key?.first_name, key?.last_name].filter(Boolean).join(" ");
+  const typed = [[key?.first_name, key?.last_name].filter(Boolean).join(" "), key?.bib ? `bib ${key.bib}` : ""].filter(Boolean).join(", ");
   const manual = request.applyResult?.manual ?? [];
 
   return (

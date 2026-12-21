@@ -81,12 +81,14 @@ describe("the only changes that can be sent", () => {
 describe("applyToRunSignup against a fake RunSignup", () => {
   type State = { registration_id: number; event_id: number; bib_num: string; age: number; user: { first_name: string; last_name: string; gender: string; email: string; dob?: string } };
   let state: State;
+  let others: State[];
   let posts: Array<{ path: string; participant?: Record<string, unknown> }>;
   let puts: Record<string, Buffer>;
   const env = { ...process.env };
 
   beforeEach(() => {
     state = { registration_id: 55, event_id: 2, bib_num: "101", age: 54, user: { first_name: "Bob", last_name: "Smith", gender: "F", email: "b@example.com", dob: "1972-06-15" } };
+    others = [];
     posts = [];
     puts = {};
     process.env.RUNSIGNUP_API_KEY = "k";
@@ -106,6 +108,7 @@ describe("applyToRunSignup against a fake RunSignup", () => {
         const p = req.participants?.[0];
         posts.push({ path: u.pathname, participant: p });
         if (p?.user?.gender) state.user.gender = p.user.gender;
+        if (p?.bib_num !== undefined) state.bib_num = String(p.bib_num);
         if (p?.user?.dob) {
           state.user.dob = p.user.dob;
           state.age = 2026 - Number(String(p.user.dob).slice(0, 4));
@@ -117,7 +120,7 @@ describe("applyToRunSignup against a fake RunSignup", () => {
       if (u.pathname === "/rest/race/9") return json({ race: { name: "Test 5K", timezone: "America/New_York", events: [{ event_id: 2, name: "5K" }] } });
       if (u.pathname === "/rest/race/9/participants") {
         const page = Number(u.searchParams.get("page") || 1);
-        return json([{ event: { event_id: 2 }, participants: page > 1 ? [] : [structuredClone(state)] }]);
+        return json([{ event: { event_id: 2 }, participants: page > 1 ? [] : [structuredClone(state), ...others] }]);
       }
       return json({});
     });
@@ -139,6 +142,24 @@ describe("applyToRunSignup against a fake RunSignup", () => {
     expect(doc.participants[0].user.gender).toBe("F");
     expect(keys.some((k) => k.startsWith("changes/"))).toBe(true);
     expect(posts.map((p) => p.path)).toEqual(["/rest/race/9/participants"]);
+  });
+
+  it("assigns a bib and reads it back", async () => {
+    state.bib_num = "";
+    const out = await applyToRunSignup("9", "55", { bib: "202" }, "2");
+    expect(posts[0].participant).toMatchObject({ registration_id: 55, bib_num: 202 });
+    expect(out.ok).toBe(true);
+    expect(out.message).toMatch(/bib/);
+    expect(state.bib_num).toBe("202");
+  });
+
+  it("never hands out a bib someone else already has", async () => {
+    state.bib_num = "";
+    others = [{ registration_id: 77, event_id: 2, bib_num: "202", age: 30, user: { first_name: "Jo", last_name: "Kim", gender: "M", email: "j@example.com" } }];
+    const out = await applyToRunSignup("9", "55", { bib: "202" }, "2");
+    expect(out.ok).toBe(false);
+    expect(out.message).toMatch(/already assigned/);
+    expect(posts).toEqual([]);
   });
 
   it("turns an age fix into a birth-year fix so it sticks", async () => {

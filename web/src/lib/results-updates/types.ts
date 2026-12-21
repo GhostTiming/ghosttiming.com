@@ -18,10 +18,11 @@ export type UpdateStatus =
   | "applied"
   | "apply_failed";
 
-/** How the submitter identified the participant. Never shown back to them. */
-export type LookupKey =
-  | { kind: "bib"; bib: string }
-  | { kind: "name"; first_name: string; last_name: string };
+/**
+ * How the submitter identified the participant: a bib, a first and last name,
+ * or both. Never shown back to them.
+ */
+export type LookupKey = { bib?: string; first_name?: string; last_name?: string };
 
 /** The fields a crew or runner can ask to change. */
 export type RequestedChanges = {
@@ -29,6 +30,8 @@ export type RequestedChanges = {
   last_name?: string;
   age?: number;
   gender?: "M" | "F" | "X";
+  /** Give them this bib number (they have none on file, or a different one). Always reviewed. */
+  bib?: string;
   /** Move to another distance (RunSignup event id). */
   event_id?: string;
   /** Free text, e.g. "Clydesdale" or "Masters". Always reviewed, applied by hand. */
@@ -37,7 +40,7 @@ export type RequestedChanges = {
   other?: string;
 };
 
-export const CHANGE_FIELDS = ["first_name", "last_name", "age", "gender", "event_id", "division", "other"] as const;
+export const CHANGE_FIELDS = ["first_name", "last_name", "age", "gender", "bib", "event_id", "division", "other"] as const;
 export type ChangeField = (typeof CHANGE_FIELDS)[number];
 
 /** One division (award category) as posted with the results, or built from the CRM's scoring setup. */

@@ -67,6 +67,7 @@ function describe(c: RequestedChanges): string {
   if (c.first_name !== undefined || c.last_name !== undefined) parts.push(`name → ${[c.first_name, c.last_name].filter(Boolean).join(" ")}`);
   if (c.age !== undefined) parts.push(`age → ${c.age}`);
   if (c.gender !== undefined) parts.push(`gender → ${c.gender}`);
+  if (c.bib !== undefined) parts.push(`bib ${c.bib} assigned`);
   if (c.event_id !== undefined) parts.push("moved to different results");
   if (c.other !== undefined) parts.push(`something else: "${c.other}"`);
   return parts.join(", ");
@@ -114,14 +115,15 @@ export async function verifyAppliedChanges(
 
     // Someone registered without a bib is looked up by name instead.
     const name = { first: changes.first_name ?? before.first_name ?? "", last: changes.last_name ?? before.last_name ?? "" };
-    if (!eventId || (!before.bib && !(name.first && name.last)) || age > GIVE_UP_AFTER_MS) {
+    const bib = changes.bib ?? before.bib ?? "";
+    if (!eventId || (!bib && !(name.first && name.last)) || age > GIVE_UP_AFTER_MS) {
       await save({ verifyStatus: "gave_up", verifyNextAt: null });
       continue;
     }
 
     let missing: string[] | null;
     try {
-      missing = missingFields(changes, await results(r.providerRaceId, eventId, before.bib ?? "", name));
+      missing = missingFields(changes, await results(r.providerRaceId, eventId, bib, name));
     } catch (err) {
       console.error("[results-updates] verify read failed", err instanceof Error ? err.message : err);
       await save({ verifyNextAt: new Date(now.getTime() + 5 * 60_000) });
@@ -129,7 +131,7 @@ export async function verifyAppliedChanges(
     }
 
     const fullName = [before.first_name, before.last_name].filter(Boolean).join(" ");
-    const who = before.bib ? `Bib ${before.bib}${fullName ? ` (${fullName})` : ""}` : fullName || "A participant with no bib";
+    const who = bib ? `Bib ${bib}${fullName ? ` (${fullName})` : ""}` : fullName || "A participant with no bib";
     const requestedBy = `Requested by ${r.source === "crew" ? `crew${r.submittedBy ? ` (${r.submittedBy})` : ""}` : "the runner"}, ${r.decidedBy === "auto" ? "approved automatically" : `approved by ${r.decidedBy ?? "you"}`}.`;
 
     if (missing && missing.length === 0) {

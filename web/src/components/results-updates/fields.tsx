@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 /** Shared form pieces for the crew and runner update pages. */
 
-export type LookupState = { mode: "bib" | "name"; bib: string; first_name: string; last_name: string };
+export type LookupState = { bib: string; first_name: string; last_name: string };
 export type ChangeState = {
   first_name: string;
   last_name: string;
@@ -14,11 +14,16 @@ export type ChangeState = {
   other: string;
 };
 
-export const emptyLookup: LookupState = { mode: "bib", bib: "", first_name: "", last_name: "" };
+export const emptyLookup: LookupState = { bib: "", first_name: "", last_name: "" };
 export const emptyChanges: ChangeState = { first_name: "", last_name: "", age: "", gender: "", event_id: "", other: "" };
 
 export function lookupPayload(l: LookupState) {
-  return l.mode === "bib" ? { bib: l.bib.trim() } : { first_name: l.first_name.trim(), last_name: l.last_name.trim() };
+  return { bib: l.bib.trim(), first_name: l.first_name.trim(), last_name: l.last_name.trim() };
+}
+
+/** Enough to look someone up: a bib, or a first and last name. */
+export function hasLookup(l: LookupState): boolean {
+  return Boolean(l.bib.trim() || (l.first_name.trim() && l.last_name.trim()));
 }
 
 export function changesPayload(c: ChangeState) {
@@ -54,42 +59,46 @@ export function LookupFields({
   onChange: (v: LookupState) => void;
   who: "crew" | "runner";
 }) {
+  const yours = who === "runner";
   return (
     <fieldset className="space-y-3">
-      <legend className="text-base font-semibold">{who === "crew" ? "Who is it?" : "Find your registration"}</legend>
-      <div className="flex gap-2">
-        {(["bib", "name"] as const).map((m) => (
-          <button
-            key={m}
-            type="button"
-            onClick={() => onChange({ ...value, mode: m })}
-            className={`min-h-10 rounded-md border px-3 text-sm ${value.mode === m ? "border-accent bg-accent text-white" : "border-border"}`}
-          >
-            {m === "bib" ? "Bib number" : "First + last name"}
-          </button>
-        ))}
-      </div>
-      {value.mode === "bib" ? (
-        <Field label="Bib">
+      <legend className="text-base font-semibold">{yours ? "Who are you?" : "Who is it?"}</legend>
+      {yours ? null : <p className="text-xs text-muted">A bib number, a name, or both. Both works best when the bib isn&apos;t on file yet.</p>}
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="First name">
           <input
             className={inputClass}
-            inputMode="numeric"
-            maxLength={12}
-            value={value.bib}
-            onChange={(e) => onChange({ ...value, bib: e.target.value })}
-            autoComplete="off"
+            value={value.first_name}
+            autoComplete={yours ? "given-name" : "off"}
+            required={yours}
+            maxLength={60}
+            onChange={(e) => onChange({ ...value, first_name: e.target.value })}
           />
         </Field>
-      ) : (
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="First name (as registered)">
-            <input className={inputClass} value={value.first_name} onChange={(e) => onChange({ ...value, first_name: e.target.value })} />
-          </Field>
-          <Field label="Last name (as registered)">
-            <input className={inputClass} value={value.last_name} onChange={(e) => onChange({ ...value, last_name: e.target.value })} />
-          </Field>
-        </div>
-      )}
+        <Field label="Last name">
+          <input
+            className={inputClass}
+            value={value.last_name}
+            autoComplete={yours ? "family-name" : "off"}
+            required={yours}
+            maxLength={60}
+            onChange={(e) => onChange({ ...value, last_name: e.target.value })}
+          />
+        </Field>
+      </div>
+      <Field
+        label={yours ? "Bib number you wore" : "Bib number"}
+        hint={yours ? "The number on the front of your bib. Leave it blank if you didn't get one." : undefined}
+      >
+        <input
+          className={inputClass}
+          inputMode="numeric"
+          maxLength={12}
+          value={value.bib}
+          onChange={(e) => onChange({ ...value, bib: e.target.value })}
+          autoComplete="off"
+        />
+      </Field>
     </fieldset>
   );
 }
@@ -180,6 +189,12 @@ export function ChangeFields({
 /** Has the submitter asked for anything yet? */
 export function hasChanges(c: ChangeState): boolean {
   return Object.keys(changesPayload(c)).length > 0;
+}
+
+/** Ready to send: something to fix, or a name plus the bib they wore (which asks for that bib to be put on file). */
+export function canSend(l: LookupState, c: ChangeState): boolean {
+  const named = Boolean(l.first_name.trim() && l.last_name.trim());
+  return hasLookup(l) && (hasChanges(c) || (named && Boolean(l.bib.trim())));
 }
 
 export type Outcome = { kind: string; message: string };

@@ -18,8 +18,9 @@ export async function POST(req: NextRequest) {
   const raceId = String(body.race_id ?? "");
   if (!/^[0-9a-f-]{36}$/.test(raceId)) return jsonError("Pick a race.");
   const key = sanitizeLookup(body.lookup);
-  if (!key) return jsonError("Enter a bib number, or first and last name.");
-  const changes = sanitizeChanges(body.changes);
+  if (!key) return jsonError("Enter a first and last name, a bib number, or both.");
+  // A name plus the bib they wore is a request by itself: put that bib on file.
+  const changes = sanitizeChanges(body.changes) ?? (key.bib && key.first_name ? {} : null);
   if (!changes) return jsonError("Enter what needs fixing (check the age is a number).");
   try {
     const race = await getOpenRace(raceId);
