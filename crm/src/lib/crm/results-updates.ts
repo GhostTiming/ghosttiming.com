@@ -45,6 +45,7 @@ export type UpdateChanges = {
   bib?: string;
   event_id?: string;
   division?: string;
+  finish_time?: string;
   other?: string;
 };
 
@@ -65,7 +66,9 @@ export type UpdateRequestRow = {
   submittedBy: string | null;
   requested: UpdateChanges;
   /** What the sender typed to find the person, plus the runner's own email when they gave one. */
-  lookupKey: { kind?: string; bib?: string; first_name?: string; last_name?: string; contact_email?: string } | null;
+  lookupKey: { kind?: string; bib?: string; first_name?: string; last_name?: string; contact_email?: string; proof_url?: string } | null;
+  /** Ids of the photos or screenshots the runner attached. */
+  attachmentIds: string[];
   /** No registration matched, so nothing was checked or confirmed by email. */
   unverified: boolean;
   finalChanges: UpdateChanges | null;
@@ -127,6 +130,7 @@ export function describeUpdate(changes: UpdateChanges, before: UpdateRequestRow[
     );
   }
   if (changes.division !== undefined) parts.push(`Division: ${changes.division}`);
+  if (changes.finish_time !== undefined) parts.push(`Finish time: they say ${changes.finish_time}`);
   if (changes.other !== undefined) parts.push(`Something else: "${changes.other}"`);
   return parts;
 }
@@ -178,6 +182,7 @@ export async function listUpdateRequests(pool: Pool, tab: Exclude<UpdateTab, "ra
           r.requested,
           r.lookup_key AS "lookupKey",
           (r.registration_id IS NULL) AS "unverified",
+          COALESCE((SELECT array_agg(a.id::text ORDER BY a.created_at) FROM public.update_attachments a WHERE a.request_id = r.id), '{}') AS "attachmentIds",
           r.final_changes AS "finalChanges",
           r.before,
           r.impact,
@@ -313,14 +318,22 @@ export async function setRacePaused(pool: Pool, occurrenceId: string, paused: bo
   );
 }
 
-export const UPDATE_ACTIONS = ["approve", "reject", "mark_applied", "retry_apply"] as const;
+export const UPDATE_ACTIONS = ["approve", "reject", "mark_applied", "retry_apply", "request_info"] as const;
+
+/** One-tick things to ask a runner for. The wording they receive lives in the website (INFO_ASKS). */
+export const INFO_ASK_OPTIONS = [
+  { key: "app_screenshot", label: "Screenshot of their time from a watch or app" },
+  { key: "workout_link", label: "Link to their public workout" },
+  { key: "finish_photo", label: "Photo crossing the finish" },
+  { key: "bib_photo", label: "Photo of their bib" },
+] as const;
 export type UpdateAction = (typeof UPDATE_ACTIONS)[number];
 
 /** Which buttons a request shows. */
 export function actionsForStatus(status: string): UpdateAction[] {
-  if (status === "needs_review" || status === "awaiting_email") return ["approve", "reject"];
-  if (status === "approved") return ["mark_applied"];
-  if (status === "apply_failed") return ["retry_apply", "mark_applied"];
+  if (status === "needs_review" || status === "awaiting_email") return ["approve", "reject", "request_info"];
+  if (status === "approved") return ["mark_applied", "request_info"];
+  if (status === "apply_failed") return ["retry_apply", "mark_applied", "request_info"];
   return [];
 }
 
@@ -333,11 +346,12 @@ export type DecisionResult = { ran: boolean; ok: boolean; status: string | null;
  */
 export async function recordAndRunDecision(
   pool: Pool,
-  input: { requestId: string; action: UpdateAction; actor: string; note?: string; finalChanges?: UpdateChanges | null },
+  input: { requestId: string; action: UpdateAction; actor: string; note?: string; finalChanges?: UpdateChanges | null; asks?: string[] },
   fetchImpl: typeof fetch = fetch,
 ): Promise<DecisionResult> {
   const payload: Record<string, unknown> = {};
   if (input.note) payload.note = input.note;
+  if (input.asks?.length) payload.asks = input.asks;
   if (input.finalChanges && Object.keys(input.finalChanges).length) payload.final_changes = input.finalChanges;
   const inserted = await pool.query<{ id: string }>(
     `
@@ -409,10 +423,11 @@ export function decisionNotice(action: UpdateAction, result: DecisionResult): st
   if (!result.ok) {
     return result.error ? `That didn't go through: ${result.error}` : "That didn't go through. Nothing was changed.";
   }
-  if (action === "reject") return "Rejected. Nothing was changed.";
+  if (action === "request_info") return "Sent. The runner was emailed asking for more information. The request stays here until you decide.";
+  if (action === "reject") return "Rejected. Nothing was changed. If the runner gave an email, they were told.";
   if (action === "mark_applied") return "Marked as done.";
   if (result.status === "applied") {
-    return "Done. The change was written to RunSignup, and you'll get an email when it shows in the posted results.";
+    return "Done. The change was written to RunSignup. The runner was emailed a confirmation if they gave an email, and you'll get an email when it shows in the posted results.";
   }
   if (result.status === "approved") return "Approved. This one has to be entered by hand; it's now under To do by hand.";
   if (result.status === "apply_failed") return "Approved, but RunSignup didn't accept the change. See the request for the reason.";

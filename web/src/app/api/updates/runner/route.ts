@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { sanitizeChanges, sanitizeEmail, sanitizeLookup, submitUpdate } from "@/lib/results-updates/engine";
+import { readAttachment, saveAttachment } from "@/lib/results-updates/attachments";
+import { sanitizeChanges, sanitizeEmail, sanitizeLookup, sanitizeProofUrl, submitUpdate } from "@/lib/results-updates/engine";
 import { handleError, jsonError } from "@/lib/results-updates/http";
 import { openRacesForRunSignupId, runnerCanUpdate } from "@/lib/results-updates/races";
 import { allowHit, clientIp } from "@/lib/results-updates/rate-limit";
@@ -16,7 +17,8 @@ export const maxDuration = 120;
  * `code` is the RunSignup race id; the race must be booked in the CRM.
  */
 export async function POST(req: NextRequest) {
-  if (!allowHit(`runner:${clientIp(req.headers)}`, 6, 60 * 60 * 1000)) {
+  // Generous on purpose: a whole finish line can share one wifi address, and nobody's update should be refused.
+  if (!allowHit(`runner:${clientIp(req.headers)}`, 120, 60 * 60 * 1000)) {
     return jsonError("Too many requests from here. Try again in an hour.", 429);
   }
   const body = (await req.json().catch(() => ({}))) as Record<string, unknown>;
@@ -30,6 +32,8 @@ export async function POST(req: NextRequest) {
   // A name plus the bib they wore is a request by itself: put that bib on file.
   const changes = sanitizeChanges(body.changes) ?? (key.bib && key.first_name ? {} : null);
   if (!changes) return jsonError("Tell us what needs fixing (age must be a number).");
+  const attachment = readAttachment(body.attachment);
+  if (attachment === "invalid") return jsonError("That picture couldn't be read. Attach a JPG or PNG, or leave it off and send.");
   try {
     const races = (await openRacesForRunSignupId(code)).filter((r) => runnerCanUpdate(r));
     if (!races.length) return jsonError("This race isn't taking updates online.", 404);
@@ -40,8 +44,12 @@ export async function POST(req: NextRequest) {
       changes,
       contactEmail,
       note: typeof body.note === "string" ? body.note : undefined,
+      proofUrl: sanitizeProofUrl(body.proof_url),
+      hasAttachment: Boolean(attachment),
     });
-    return NextResponse.json({ ok: true, outcome });
+    const { requestId, ...shown } = outcome;
+    if (attachment && requestId) await saveAttachment(requestId, attachment);
+    return NextResponse.json({ ok: true, outcome: shown });
   } catch (err) {
     return handleError(err);
   }

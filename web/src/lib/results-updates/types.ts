@@ -24,6 +24,9 @@ export type UpdateStatus =
  */
 export type LookupKey = { bib?: string; first_name?: string; last_name?: string };
 
+/** What is stored with the lookup: the runner's own contact email and a link to their proof, when they gave them. */
+export type StoredLookup = LookupKey & { contact_email?: string; proof_url?: string };
+
 /** The fields a crew or runner can ask to change. */
 export type RequestedChanges = {
   first_name?: string;
@@ -36,11 +39,13 @@ export type RequestedChanges = {
   event_id?: string;
   /** Free text, e.g. "Clydesdale" or "Masters". Always reviewed, applied by hand. */
   division?: string;
+  /** The finish time they believe they ran, as typed (e.g. "28:45"). Always reviewed, fixed in scoring by hand. */
+  finish_time?: string;
   /** "Something else" typed in the submitter's own words. Always reviewed, handled by hand. */
   other?: string;
 };
 
-export const CHANGE_FIELDS = ["first_name", "last_name", "age", "gender", "bib", "event_id", "division", "other"] as const;
+export const CHANGE_FIELDS = ["first_name", "last_name", "age", "gender", "bib", "event_id", "division", "finish_time", "other"] as const;
 export type ChangeField = (typeof CHANGE_FIELDS)[number];
 
 /** One division (award category) as posted with the results, or built from the CRM's scoring setup. */
