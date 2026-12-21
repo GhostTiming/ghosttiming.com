@@ -317,6 +317,7 @@ export function assessImpact(input: {
     categories: divisions.map((d) => d.name),
   });
 
+  if (changes.bib !== undefined) reasons.push(`Gives them bib ${changes.bib}, which attaches that bib's finish time to this person.`);
   if (changes.event_id !== undefined) reasons.push("Changing distance moves them into a different race.");
   if (changes.division !== undefined) reasons.push("Division changes are always reviewed.");
   if (changes.other !== undefined) reasons.push("Typed in their own words, so it needs a person to read it.");

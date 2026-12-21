@@ -9,7 +9,7 @@ import {
   changesPayload,
   emptyChanges,
   emptyLookup,
-  hasChanges,
+  canSend,
   inputClass,
   lookupPayload,
   type Outcome,
@@ -82,11 +82,11 @@ export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChang
       {race && !outcome ? (
         <form onSubmit={(e) => void onSubmit(e)} className="space-y-5 rounded-xl border border-border bg-card p-4 shadow-sm">
           <p className="text-sm text-muted">
-            Something wrong or missing in the results? Tell us what it should be. If we find your registration,
-            we&apos;ll email a confirmation link to the address on it. If we can&apos;t, the timing team will follow up.
+            Something wrong or missing in the results? Tell us who you are and what it should be. If we find your
+            registration, we&apos;ll email you a confirmation link. If we can&apos;t, the timing team will follow up.
           </p>
           <LookupFields value={lookup} onChange={setLookup} who="runner" />
-          <Field label="Your email" hint="So the timing team can reach you about this request.">
+          <Field label="Your email" hint="Use the email you registered with if you can. That is where the confirmation link goes.">
             <input
               className={inputClass}
               type="email"
@@ -111,7 +111,7 @@ export function RunnerUpdateForm({ code, onChangeRace }: { code: string; onChang
           {error ? <p className="text-sm text-danger">{error}</p> : null}
           <button
             type="submit"
-            disabled={busy || !hasChanges(changes)}
+            disabled={busy || !canSend(lookup, changes)}
             className={primaryButtonClass}
           >
             {busy ? "Sending…" : "Send"}

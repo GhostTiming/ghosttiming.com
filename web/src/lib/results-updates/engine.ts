@@ -7,9 +7,9 @@ import { notifyReviewer, sendRunnerConfirmation, siteUrl } from "./notify";
 import { getRace as getCrmRace, scoringForEvent, type UpdateRace } from "./races";
 import {
   applyToRunSignup,
-  findParticipants,
   getDistanceChoices,
   getPostedResultsFor,
+  matchParticipant,
   pickResultSet,
   runsignupWriteEnabled,
 } from "./runsignup";
@@ -42,7 +42,7 @@ export type SubmitOutcome =
   | { kind: "ambiguous"; message: string };
 
 const RUNNER_GENERIC =
-  "Thanks, we have it. If your details matched a registration, a confirmation link is on its way to the email on that registration: click it to finish. If they didn't match, your request went to the timing team, who will follow up at the email you gave.";
+  "Thanks, we have your request. If it matched a registration under a different email address, a confirmation link went to that address, so check that inbox. Otherwise the timing team will review it and reach you at the email you gave.";
 
 /** A runner's registration gets at most this many confirmation emails a day, and one every few minutes. */
 const RUNNER_EMAILS_PER_DAY = 3;
@@ -85,12 +85,19 @@ export function sanitizeChanges(raw: unknown): RequestedChanges | null {
 export function sanitizeLookup(raw: unknown): LookupKey | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
+  const key: LookupKey = {};
   const bib = oneLine(r.bib, 12);
-  if (bib) return /^[A-Za-z0-9-]+$/.test(bib) ? { kind: "bib", bib } : null;
+  if (bib) {
+    if (!/^[A-Za-z0-9-]+$/.test(bib)) return null;
+    key.bib = bib;
+  }
   const first = oneLine(r.first_name, 60);
   const last = oneLine(r.last_name, 60);
-  if (first && last) return { kind: "name", first_name: first, last_name: last };
-  return null;
+  if (first && last) {
+    key.first_name = first;
+    key.last_name = last;
+  }
+  return key.bib || key.first_name ? key : null;
 }
 
 /** A contact email a runner typed. Null when it isn't a usable address. */
@@ -106,7 +113,9 @@ export function updateLabel(row: { source: string; registrationId: string | null
 }
 
 function lookupWords(key: LookupKey): string {
-  return key.kind === "bib" ? `bib ${key.bib}` : `the name ${key.first_name} ${key.last_name}`;
+  return [key.bib ? `bib ${key.bib}` : "", key.first_name && key.last_name ? `the name ${key.first_name} ${key.last_name}` : ""]
+    .filter(Boolean)
+    .join(" and ");
 }
 
 /** Drop fields that already match the registration. */
@@ -117,6 +126,7 @@ export function onlyRealChanges(changes: RequestedChanges, p: ParticipantRecord)
   if (out.last_name !== undefined && same(out.last_name, p.last_name)) delete out.last_name;
   if (out.age !== undefined && out.age === p.age) delete out.age;
   if (out.gender !== undefined && same(out.gender, p.gender)) delete out.gender;
+  if (out.bib !== undefined && out.bib === p.bib) delete out.bib;
   if (out.event_id !== undefined && out.event_id === p.event_id) delete out.event_id;
   return out;
 }
@@ -176,29 +186,35 @@ export async function submitUpdate(input: {
   const first = input.races[0];
   if (!first?.providerRaceId) return { kind: "not_found", message: "This race isn't taking updates." };
   const providerRaceId = first.providerRaceId;
-  const matches = await findParticipants(providerRaceId, input.key);
+  const found = await matchParticipant(providerRaceId, input.key, input.contactEmail);
 
   // No single registration to work on: nobody is turned away. Runners always, crew when they ask, go to Michelle unverified.
-  const noMatch =
-    matches.length === 0
-      ? `No registration matches ${lookupWords(input.key)}.`
-      : matches.length > 1
-        ? `More than one registration matches ${lookupWords(input.key)}.`
-        : source === "runner" && !matches[0].email
-          ? "The registration that matched has no email address, so the runner could not be sent a confirmation link."
-          : null;
-  if (noMatch) {
-    if (source === "runner" || input.sendAnyway) return fileUnverified(input, noMatch);
-    return matches.length === 0
-      ? { kind: "not_found", message: "No registration matches that. Check the bib, or try first and last name." }
-      : { kind: "ambiguous", message: "More than one registration matches that name. Use the bib number instead." };
+  const noMatch = !found.match
+    ? found.reason
+    : source === "runner" && !found.match.email
+      ? "The registration that matched has no email address, so the runner could not be sent a confirmation link."
+      : null;
+  if (noMatch || !found.match) {
+    if (source === "runner" || input.sendAnyway) return fileUnverified(input, noMatch ?? "No match.");
+    return /more than one/i.test(noMatch ?? "")
+      ? { kind: "ambiguous", message: "More than one registration matches that. Add the bib number, or check the spelling." }
+      : { kind: "not_found", message: "No single registration matches that. Check the bib and the spelling of the name." };
   }
 
-  const p = matches[0];
+  const p = found.match;
+  // Found by name while wearing a bib that isn't on their registration: the fix is to give them that bib.
+  const wearing = found.how === "name" && input.key.bib && input.key.bib !== p.bib ? input.key.bib : undefined;
+  // The email typed is the one on the registration: they can be told plainly that a link is coming.
+  const ownEmail = Boolean(input.contactEmail && p.email && input.contactEmail.trim().toLowerCase() === p.email.trim().toLowerCase());
+  const runnerSent = (): SubmitOutcome => ({
+    kind: "awaiting_email",
+    message: ownEmail ? `We found your registration and emailed a confirmation link to ${input.contactEmail}. Click it to finish. Nothing changes until you do.` : RUNNER_GENERIC,
+  });
   // Two bookings can share one RunSignup race (Saturday 5K, Sunday half): file it under the one with this distance.
   const race = input.races.find((r) => r.distances.some((d) => d.providerEventId === p.event_id)) ?? first;
 
   const asked: RequestedChanges = { ...input.changes };
+  if (wearing) asked.bib = wearing;
   let moveTo: string | undefined;
   if (asked.event_id !== undefined) {
     const choice = (await getDistanceChoices(providerRaceId)).find((c) => c.event_id === asked.event_id);
@@ -213,9 +229,15 @@ export async function submitUpdate(input: {
   }
   const changes = onlyRealChanges(asked, p);
   if (!Object.keys(changes).length) {
-    return source === "runner"
-      ? { kind: "awaiting_email", message: RUNNER_GENERIC }
-      : { kind: "no_change", message: "Nothing to change: the registration already has that." };
+    if (source !== "runner") return { kind: "no_change", message: "Nothing to change: the registration already has that." };
+    if (ownEmail) {
+      return {
+        kind: "no_change",
+        message: "We found your registration and it already has those details, so there was nothing to change. If something else is wrong, describe it under Something else and send again.",
+      };
+    }
+    // Not their own email: say nothing about the registration, and let a person look.
+    return fileUnverified(input, "A registration matched, but it already has the details that were asked for, so there was nothing to change.");
   }
 
   if (source === "runner" && !(await runnerEmailAllowed(providerRaceId, p.registration_id, new Date()))) {
@@ -244,7 +266,7 @@ export async function submitUpdate(input: {
   if (source === "runner") {
     const token = await signConfirmToken(row.id);
     await sendRunnerConfirmation(p.email!, race.name, `${siteUrl()}/results/update/confirm?token=${encodeURIComponent(token)}`);
-    return { kind: "awaiting_email", message: RUNNER_GENERIC };
+    return runnerSent();
   }
   return routeRequest(row.id);
 }
@@ -275,6 +297,8 @@ async function fileUnverified(
     categories: [],
   };
   const sender = input.source === "crew" ? `Crew${input.submittedBy ? ` (${oneLine(input.submittedBy, 60)})` : ""}` : "A runner";
+  // Only a name and the bib they wore: the ask is to get that bib on file.
+  if (!Object.keys(changes).length && input.key.bib && input.key.first_name) changes.bib = input.key.bib;
   if (!Object.keys(changes).length) {
     return input.source === "runner" ? { kind: "awaiting_email", message: RUNNER_GENERIC } : { kind: "no_change", message: "Nothing to send." };
   }
@@ -327,6 +351,7 @@ export function describeChanges(c: RequestedChanges): string {
   }
   if (c.age !== undefined) parts.push(`age → ${c.age}`);
   if (c.gender !== undefined) parts.push(`gender → ${c.gender}`);
+  if (c.bib !== undefined) parts.push(`assign bib ${c.bib}`);
   if (c.event_id !== undefined) parts.push("distance change");
   if (c.division !== undefined) parts.push(`division → ${c.division}`);
   if (c.other !== undefined) parts.push(`something else: "${c.other}"`);
@@ -410,7 +435,7 @@ export async function routeRequest(requestId: string): Promise<SubmitOutcome> {
       race: await getCrmRace(row.occurrenceId),
       providerRaceId: row.providerRaceId,
       providerEventId: row.providerEventId,
-      bib: before.bib || null,
+      bib: changes.bib ?? (before.bib || null),
       changes,
     });
   } catch (err) {

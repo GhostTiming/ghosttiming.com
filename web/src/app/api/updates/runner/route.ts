@@ -24,10 +24,11 @@ export async function POST(req: NextRequest) {
   const code = String(body.code ?? "");
   if (!/^\d{1,9}$/.test(code)) return jsonError("Unknown race.", 404);
   const key = sanitizeLookup(body.lookup);
-  if (!key) return jsonError("Enter your bib number, or your first and last name as registered.");
+  if (!key) return jsonError("Enter a first and last name, a bib number, or both.");
   const contactEmail = sanitizeEmail(body.email);
   if (!contactEmail) return jsonError("Enter your email address so we can reach you.");
-  const changes = sanitizeChanges(body.changes);
+  // A name plus the bib they wore is a request by itself: put that bib on file.
+  const changes = sanitizeChanges(body.changes) ?? (key.bib && key.first_name ? {} : null);
   if (!changes) return jsonError("Tell us what needs fixing (age must be a number).");
   try {
     const races = (await openRacesForRunSignupId(code)).filter((r) => runnerCanUpdate(r));

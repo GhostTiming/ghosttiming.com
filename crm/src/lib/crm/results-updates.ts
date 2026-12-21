@@ -42,6 +42,7 @@ export type UpdateChanges = {
   last_name?: string;
   age?: number;
   gender?: string;
+  bib?: string;
   event_id?: string;
   division?: string;
   other?: string;
@@ -117,6 +118,7 @@ export function describeUpdate(changes: UpdateChanges, before: UpdateRequestRow[
   }
   if (changes.age !== undefined) parts.push(`Age: ${b.age ?? "?"} → ${changes.age}`);
   if (changes.gender !== undefined) parts.push(`Gender: ${b.gender || "?"} → ${changes.gender}`);
+  if (changes.bib !== undefined) parts.push(`Bib: ${b.bib || "none"} → ${changes.bib}`);
   if (changes.event_id !== undefined) {
     parts.push(
       b.to_event_name

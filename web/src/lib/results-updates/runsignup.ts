@@ -400,7 +400,7 @@ function norm(s: string) {
   return s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
 }
 
-/** Every participant in the race matching the bib or the exact first + last name. */
+/** Every participant in the race with this bib, or (when no bib is given) this exact first + last name. */
 export async function findParticipants(raceId: string, key: LookupKey): Promise<ParticipantRecord[]> {
   const race = await getRace(raceId);
   if (!race.events.length) return [];
@@ -410,17 +410,63 @@ export async function findParticipants(raceId: string, key: LookupKey): Promise<
     supports_nb: "T",
     results_per_page: 25,
   };
-  if (key.kind === "bib") query.search_bib = key.bib;
-  else {
-    query.search_first_name = key.first_name;
-    query.search_last_name = key.last_name;
-  }
+  const first = key.first_name ?? "";
+  const last = key.last_name ?? "";
+  if (key.bib) query.search_bib = key.bib;
+  else if (first && last) {
+    query.search_first_name = first;
+    query.search_last_name = last;
+  } else return [];
   const list = flatten(await call("GET", `/race/${encodeURIComponent(raceId)}/participants`, query)).map((p) =>
     toRecord(p, events),
   );
   // RunSignup's search is a "contains" search: keep exact matches only.
-  if (key.kind === "bib") return list.filter((p) => p.bib === key.bib);
-  return list.filter((p) => norm(p.first_name) === norm(key.first_name) && norm(p.last_name) === norm(key.last_name));
+  if (key.bib) return list.filter((p) => p.bib === key.bib);
+  return list.filter((p) => norm(p.first_name) === norm(first) && norm(p.last_name) === norm(last));
+}
+
+export type MatchResult =
+  | { match: ParticipantRecord; how: "bib" | "name" }
+  | { match: null; reason: string };
+
+/**
+ * Decide who a request is about from what was typed. Exported for tests.
+ *
+ * - The bib finds one person → that person, unless the name typed belongs to a
+ *   different registration (someone wearing another runner's bib): that goes
+ *   to a person to sort out.
+ * - The bib finds nobody (not assigned yet) → the name decides. Two people
+ *   with the same name are told apart by the email typed.
+ */
+export function pickMatch(key: LookupKey, byBib: ParticipantRecord[], byName: ParticipantRecord[], email?: string | null): MatchResult {
+  const said = [key.bib ? `bib ${key.bib}` : "", key.first_name && key.last_name ? `the name ${key.first_name} ${key.last_name}` : ""]
+    .filter(Boolean)
+    .join(" or ");
+  let named = byName;
+  if (named.length > 1 && email) {
+    const mine = named.filter((p) => p.email && norm(p.email) === norm(email));
+    if (mine.length === 1) named = mine;
+  }
+  if (byBib.length === 1) {
+    const holder = byBib[0];
+    const other = named.find((p) => p.registration_id !== holder.registration_id);
+    const holderNamed = named.some((p) => p.registration_id === holder.registration_id);
+    if (other && !holderNamed) {
+      return { match: null, reason: `Bib ${key.bib} is on file for someone else, and the name ${key.first_name} ${key.last_name} matches a different registration.` };
+    }
+    return { match: holder, how: "bib" };
+  }
+  if (byBib.length > 1) return { match: null, reason: `More than one registration has bib ${key.bib}.` };
+  if (named.length === 1) return { match: named[0], how: "name" };
+  if (named.length > 1) return { match: null, reason: `More than one registration matches the name ${key.first_name} ${key.last_name}.` };
+  return { match: null, reason: `No registration matches ${said || "what was entered"}.` };
+}
+
+/** Look the person up by bib and by name, then decide. */
+export async function matchParticipant(raceId: string, key: LookupKey, email?: string | null): Promise<MatchResult> {
+  const byBib = key.bib ? await findParticipants(raceId, { bib: key.bib }) : [];
+  const byName = key.first_name && key.last_name ? await findParticipants(raceId, { first_name: key.first_name, last_name: key.last_name }) : [];
+  return pickMatch(key, byBib, byName, email);
 }
 
 /** "1:02:03.4", "25:31", "25:31.20" → seconds. */
@@ -639,6 +685,7 @@ export async function applyToRunSignup(
   if (changes.gender !== undefined) user.gender = changes.gender;
   const participant: Record<string, unknown> = { registration_id: Number(registrationId) };
   if (Object.keys(user).length) participant.user = user;
+  if (changes.bib !== undefined) participant.bib_num = /^\d+$/.test(changes.bib) ? Number(changes.bib) : changes.bib;
   const wantsAge = changes.age !== undefined;
   const wantsEdit = wantsAge || Object.keys(participant).length > 1;
   const wantsSwitch = changes.event_id !== undefined && changes.event_id !== currentEventId;
@@ -650,6 +697,13 @@ export async function applyToRunSignup(
 
   const before = await getByRegistrationId(raceId, registrationId);
   if (!before) throw new RunSignupError(`Registration ${registrationId} was not found in RunSignup.`);
+  if (changes.bib !== undefined && before.bib !== changes.bib) {
+    // Same rule as the race-day connector: never hand out a bib someone else already holds.
+    const holders = (await findParticipants(raceId, { bib: changes.bib })).filter((p) => p.registration_id !== registrationId);
+    if (holders.length) {
+      return { ok: false, message: `Bib ${changes.bib} is already assigned to another registration, so nothing was written. Sort out who has which bib, then enter it by hand.` };
+    }
+  }
   if (wantsAge) {
     // RunSignup derives age from date of birth: move the birth year when there is one.
     const newDob = before.dob && before.age !== null ? dobForAge(before.dob, before.age, changes.age!) : null;
@@ -671,7 +725,8 @@ export async function applyToRunSignup(
       request_format: "json",
       request: JSON.stringify({ participants: [participant] }),
     });
-    done.push("name/age/gender");
+    if (wantsAge || participant.user) done.push("name/age/gender");
+    if (changes.bib !== undefined) done.push("bib");
   }
   if (wantsSwitch) {
     const resp = await call<{ participants?: Array<{ registration_id?: number }> }>(
@@ -700,6 +755,7 @@ export async function applyToRunSignup(
     if (changes.last_name !== undefined && !same(after.last_name, changes.last_name)) notChanged.push("last name");
     if (changes.gender !== undefined && !same(after.gender, changes.gender)) notChanged.push("gender");
     if (changes.age !== undefined && after.age !== changes.age) notChanged.push("age");
+    if (changes.bib !== undefined && after.bib !== changes.bib) notChanged.push("bib");
     if (wantsSwitch && after.event_id !== changes.event_id) notChanged.push("distance");
   }
   const warning = await logChange(raceId, backup, {

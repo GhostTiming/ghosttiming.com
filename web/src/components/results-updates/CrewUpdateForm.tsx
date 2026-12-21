@@ -9,7 +9,7 @@ import {
   changesPayload,
   emptyChanges,
   emptyLookup,
-  hasChanges,
+  canSend,
   inputClass,
   lookupPayload,
   type Outcome,
@@ -128,7 +128,7 @@ export function CrewUpdateForm() {
         ) : null}
         <button
           type="submit"
-          disabled={busy || !raceId || !hasChanges(changes)}
+          disabled={busy || !raceId || !canSend(lookup, changes)}
           className={primaryButtonClass}
         >
           {busy ? "Sending…" : "Send update"}
