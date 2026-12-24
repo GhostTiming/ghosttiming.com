@@ -11,7 +11,10 @@ export function getDb(): DbClient {
   if (!url) {
     throw new Error("DATABASE_URL is not set");
   }
-  const sql = neon(url);
+  // Always ask the database fresh. This driver talks to Neon with fetch, and
+  // Next.js saves fetch answers and replays them for the same query, so a list
+  // built from now() (the open races) froze on one day's answer (Dec 24, 2026).
+  const sql = neon(url, { fetchOptions: { cache: "no-store" } });
   cachedDb = drizzle(sql, { schema });
   return cachedDb;
 }
